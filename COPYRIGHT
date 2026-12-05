@@ -1,0 +1,19 @@
+Editor PDF Portable
+Copyright (C) 2026 Fede1771
+
+SPDX-License-Identifier: AGPL-3.0-only
+
+The original source code, build scripts and documentation of Editor PDF
+Portable are licensed under version 3 of the GNU Affero General Public
+License only. You may redistribute and/or modify them under those terms.
+
+This program is distributed WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+See LICENSE for the complete terms.
+
+Third-party libraries, runtimes, models and other third-party materials
+retain their own copyrights and licenses. See THIRD_PARTY_NOTICES.md and
+LICENSES/. This notice does not relicense third-party materials.
+
+Documents processed with the editor retain their existing ownership and
+licensing; processing a document does not by itself license it under AGPL.

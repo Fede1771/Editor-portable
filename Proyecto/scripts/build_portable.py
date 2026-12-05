@@ -8,6 +8,25 @@ import subprocess
 import sys
 
 
+def copy_legal_files(repository: Path, bundle: Path) -> None:
+    """Conservar licencia y avisos originales junto al ejecutable distribuido."""
+    for name in ("LICENSE", "COPYRIGHT", "THIRD_PARTY_NOTICES.md"):
+        source = repository / name
+        if not source.is_file():
+            raise FileNotFoundError(f"Falta el aviso de distribución: {source}")
+    notices = repository / "LICENSES"
+    if not notices.is_dir() or not any(notices.rglob("*")):
+        raise FileNotFoundError(f"Faltan las licencias de terceros: {notices}")
+    for name in ("LICENSE", "COPYRIGHT", "THIRD_PARTY_NOTICES.md"):
+        shutil.copy2(repository / name, bundle / name)
+    shutil.copytree(notices, bundle / "LICENSES", dirs_exist_ok=True)
+    # El inventario se enlaza desde THIRD_PARTY_NOTICES.md y conserva sus hashes.
+    inventory = Path("Proyecto/docs/licencias/inventario.json")
+    destination = bundle / inventory
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(repository / inventory, destination)
+
+
 def main() -> int:
     root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser()
@@ -37,6 +56,7 @@ def main() -> int:
     ico = root / "data/app_icon.ico"
     if ico.is_file():
         shutil.copy2(ico, bundle / "app_icon.ico")
+    copy_legal_files(root.parent, bundle)
     print(f"Ejecutable generado: {exe}")
     if not args.no_zip:
         archive = shutil.make_archive(str(dist / "EditorPDFPortable"), "zip", str(dist), "EditorPDFPortable")

@@ -1,5 +1,7 @@
 # 📄 Editor PDF Portable
 
+[![Licencia AGPLv3](https://img.shields.io/badge/Licencia-AGPL--3.0--only-blue)](LICENSE)
+
 [![Windows](https://img.shields.io/badge/Plataforma-Windows%20x64-0078D6?logo=windows&logoColor=white)](https://github.com/Fede1771/Editor-portable/releases)
 [![Versión publicada](https://img.shields.io/badge/Versi%C3%B3n-2.1.5-blue)](https://github.com/Fede1771/Editor-portable/releases/latest)
 [![Procesamiento local](https://img.shields.io/badge/Procesamiento-Local-success)](#-privacidad-y-almacenamiento)
@@ -11,6 +13,10 @@
 > Leé documentos, editá texto, organizá páginas, modificá tablas vectoriales, combiná múltiples archivos e imágenes en un único PDF, aplicá OCR local, censurá contenido, completá formularios y comprimí archivos. Funciona de manera autónoma e independiente, sin requerir permisos de administrador ni instalaciones externas.
 
 ---
+
+El código propio se publica bajo **GNU AGPLv3 (AGPL-3.0-only)**.
+Podés usarlo, estudiarlo, modificarlo y redistribuirlo cumpliendo sus condiciones.
+Consultá la [licencia](LICENSE) y los [avisos de dependencias](THIRD_PARTY_NOTICES.md).
 
 ## 📑 Tabla de Contenidos
 
@@ -28,6 +34,7 @@
 - [👨‍💻 Guía de desarrollo y compilación](#-guía-de-desarrollo-y-compilación)
 - [📚 Documentación técnica complementaria](#-documentación-técnica-complementaria)
 - [🔒 Privacidad y almacenamiento](#-privacidad-y-almacenamiento)
+- [Licencia y código abierto](#licencia-y-código-abierto)
 
 ---
 
@@ -471,4 +478,38 @@ Revisá el archivo de resultado generado en `Proyecto/build/verificacion-release
   ```
 
 - Las operaciones crean temporales de trabajo necesarios. El gestor limpia automáticamente los archivos generados al cerrar la aplicación o recuperar residuos tras un cierre inesperado.
-- No hay un archivo `LICENSE` en el árbol actual. Antes de redistribuir el código o los binarios, debe aclararse la licencia del proyecto y revisarse la de sus dependencias; este README no concede una licencia MIT por sí mismo.
+
+---
+
+## Licencia y código abierto
+
+**Editor PDF Portable se distribuye bajo GNU Affero General Public License,
+versión 3 únicamente (`AGPL-3.0-only`).** El texto completo está en
+[LICENSE](LICENSE); la atribución del proyecto está en [COPYRIGHT](COPYRIGHT).
+
+- Podés ejecutar, estudiar, modificar y redistribuir el editor, incluso con
+  fines comerciales, respetando las condiciones de la licencia.
+- Si distribuís el programa o una versión modificada, debés conservar los
+  avisos y facilitar el código fuente correspondiente bajo las condiciones
+  aplicables. La AGPL también contempla el acceso por red a versiones modificadas.
+- El programa se ofrece **sin garantía**, en los términos de la licencia.
+- **Tus PDF siguen siendo tuyos:** abrir, editar o guardar un documento con el
+  editor no lo convierte por ese solo hecho en una obra bajo AGPL.
+
+Se eligió AGPLv3 por la integración directa con **PyMuPDF/MuPDF**, cuyo esquema
+ofrece AGPLv3 o licencia comercial. Qt/PySide6, pypdf, Python y el OCR conservan
+sus propias licencias; no se atribuye al proyecto la autoría de esas bibliotecas.
+El [inventario de dependencias y avisos](THIRD_PARTY_NOTICES.md) detalla las
+versiones revisadas y las condiciones de redistribución.
+
+Esta actualización licencia el código del repositorio. Los ZIP de releases
+anteriores no se regeneran automáticamente; la próxima distribución debe
+incluir los avisos y el código fuente correspondiente indicados en esa guía.
+
+### Contribuir
+
+Podés [reportar un problema o proponer una mejora](https://github.com/Fede1771/Editor-portable/issues)
+y enviar un pull request con una explicación del cambio y su verificación.
+Para errores de edición, incluí un PDF sintético o anonimizado que reproduzca
+el problema, sin documentos privados. Las instrucciones para compilar y probar
+están en la sección de desarrollo de este README.
