@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, Signal
 from .settings_store import app_settings
+from .visual_style import muted_text
 from PySide6.QtGui import QCursor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
@@ -14,6 +15,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QStyle,
     QVBoxLayout,
     QWidget,
 )
@@ -72,7 +74,8 @@ class RecentFileItem(QWidget):
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(12)
 
-        icon_lbl = QLabel("📄")
+        icon_lbl = QLabel()
+        icon_lbl.setPixmap(self.style().standardIcon(QStyle.SP_FileIcon).pixmap(24, 24))
         icon_font = QFont()
         icon_font.setPointSize(16)
         icon_lbl.setFont(icon_font)
@@ -90,7 +93,9 @@ class RecentFileItem(QWidget):
         path_font = QFont()
         path_font.setPointSize(8)
         path_lbl.setFont(path_font)
-        path_lbl.setStyleSheet("color: gray;")
+        path_lbl.setToolTip(os.path.dirname(file_path))
+        name_lbl.setToolTip(os.path.basename(file_path))
+        path_lbl.setStyleSheet(f"color: {muted_text(self)};")
 
         text_layout.addWidget(name_lbl)
         text_layout.addWidget(path_lbl)
@@ -144,7 +149,7 @@ class WelcomeWidget(QWidget):
         sub_font = QFont()
         sub_font.setPointSize(10)
         sub_lbl.setFont(sub_font)
-        sub_lbl.setStyleSheet("color: gray;")
+        sub_lbl.setStyleSheet(f"color: {muted_text(self)};")
         sub_lbl.setAlignment(Qt.AlignCenter)
 
         header_layout.addWidget(title_lbl)
@@ -153,19 +158,21 @@ class WelcomeWidget(QWidget):
 
         # Zona central de acción
         drop_box = QFrame()
+        drop_box.setObjectName("WelcomeDropZone")
         drop_box.setFrameShape(QFrame.StyledPanel)
         drop_box.setStyleSheet("""
-            QFrame {
-                border: 2px dashed #8ab4f8;
-                border-radius: 8px;
-                padding: 16px;
+            QFrame#WelcomeDropZone {
+                border: 1px dashed palette(mid);
+                border-radius: 10px;
+                background: palette(base);
             }
         """)
         drop_layout = QVBoxLayout(drop_box)
         drop_layout.setAlignment(Qt.AlignCenter)
-        drop_layout.setSpacing(10)
+        drop_layout.setSpacing(18)
+        drop_layout.setContentsMargins(24, 24, 24, 24)
 
-        drop_msg = QLabel("Arrastra tus archivos PDF aquí\no selecciona una opción:")
+        drop_msg = QLabel("Arrastrá tus archivos PDF aquí\no elegí una opción para empezar.")
         drop_msg.setAlignment(Qt.AlignCenter)
         drop_layout.addWidget(drop_msg)
 
@@ -173,14 +180,18 @@ class WelcomeWidget(QWidget):
         btn_row.setSpacing(10)
         btn_row.setAlignment(Qt.AlignCenter)
 
-        self.btn_open = QPushButton("📂  Abrir archivo PDF…")
+        self.btn_open = QPushButton("Abrir archivo PDF…")
+        self.btn_open.setObjectName("WelcomeOpen")
+        self.btn_open.setIcon(self.style().standardIcon(QStyle.SP_DialogOpenButton))
         self.btn_open.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_open.setFixedHeight(34)
         self.btn_open.setToolTip("Abrir archivo PDF existente (Ctrl+O)")
         self.btn_open.clicked.connect(self.openFileRequested.emit)
         btn_row.addWidget(self.btn_open)
 
-        self.btn_combine = QPushButton("📑  Combinar archivos…")
+        self.btn_combine = QPushButton("Combinar archivos…")
+        self.btn_combine.setObjectName("WelcomeCombine")
+        self.btn_combine.setIcon(self.style().standardIcon(QStyle.SP_FileDialogDetailedView))
         self.btn_combine.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_combine.setFixedHeight(34)
         self.btn_combine.setToolTip("Unir varios archivos PDF o imágenes en un solo documento (Ctrl+Shift+N)")
@@ -205,7 +216,7 @@ class WelcomeWidget(QWidget):
 
         recents_header.addStretch()
         btn_clear = QPushButton("Limpiar historial")
-        btn_clear.setStyleSheet("border: none; color: gray; font-size: 8pt;")
+        btn_clear.setStyleSheet(f"border: none; color: {muted_text(self)}; font-size: 9pt; padding: 4px;")
         btn_clear.setCursor(QCursor(Qt.PointingHandCursor))
         btn_clear.clicked.connect(self._on_clear_recents)
         recents_header.addWidget(btn_clear)

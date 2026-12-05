@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QToolButton,
+    QStyle,
 )
 
 
@@ -24,21 +25,21 @@ class FloatingSearchBar(QFrame):
         self.setObjectName("FloatingSearchBar")
         self.setStyleSheet("""
             QFrame#FloatingSearchBar {
-                background-color: #ffffff;
-                border: 1px solid #c0c4cc;
+                background-color: palette(base);
+                border: 1px solid palette(mid);
                 border-radius: 6px;
                 padding: 2px 4px;
             }
             QLineEdit {
                 background: transparent;
                 border: none;
-                color: #202124;
+                color: palette(text);
                 padding: 3px 6px;
                 min-width: 170px;
                 font-size: 9pt;
             }
             QLabel {
-                color: #5f6368;
+                color: palette(window-text);
                 padding: 0 4px;
                 font-size: 8.5pt;
             }
@@ -46,16 +47,18 @@ class FloatingSearchBar(QFrame):
                 background: transparent;
                 border: none;
                 border-radius: 3px;
-                color: #3c4043;
+                color: palette(button-text);
                 padding: 3px 6px;
                 font-size: 9pt;
             }
             QToolButton:hover {
-                background: #e8eaed;
+                background: palette(midlight);
             }
+            QToolButton:focus { border: 1px solid palette(highlight); }
+            QLineEdit:focus { border-bottom: 1px solid palette(highlight); }
             QToolButton:pressed {
-                background: #d2e3fc;
-                color: #1a73e8;
+                background: palette(highlight);
+                color: palette(highlighted-text);
             }
         """)
 
@@ -64,6 +67,7 @@ class FloatingSearchBar(QFrame):
         layout.setSpacing(4)
 
         self.edit = QLineEdit()
+        self.edit.setAccessibleName("Buscar texto en el PDF")
         self.edit.setPlaceholderText("Buscar en el PDF…")
         self.edit.textChanged.connect(self.searchTextChanged.emit)
         self.edit.returnPressed.connect(self.findNext.emit)
@@ -72,17 +76,20 @@ class FloatingSearchBar(QFrame):
         self.lbl_count.setAlignment(Qt.AlignCenter)
 
         self.btn_prev = QToolButton()
-        self.btn_prev.setText("▲")
+        self.btn_prev.setIcon(self.style().standardIcon(QStyle.SP_ArrowUp))
+        self.btn_prev.setAccessibleName("Coincidencia anterior")
         self.btn_prev.setToolTip("Buscar anterior (Shift+F3)")
         self.btn_prev.clicked.connect(self.findPrev.emit)
 
         self.btn_next = QToolButton()
-        self.btn_next.setText("▼")
+        self.btn_next.setIcon(self.style().standardIcon(QStyle.SP_ArrowDown))
+        self.btn_next.setAccessibleName("Coincidencia siguiente")
         self.btn_next.setToolTip("Buscar siguiente (F3 o Enter)")
         self.btn_next.clicked.connect(self.findNext.emit)
 
         self.btn_close = QToolButton()
-        self.btn_close.setText("✕")
+        self.btn_close.setIcon(self.style().standardIcon(QStyle.SP_TitleBarCloseButton))
+        self.btn_close.setAccessibleName("Cerrar búsqueda")
         self.btn_close.setToolTip("Cerrar búsqueda (Esc)")
         self.btn_close.clicked.connect(self.hide_bar)
 

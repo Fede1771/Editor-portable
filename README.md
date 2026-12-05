@@ -3,7 +3,7 @@
 [![Licencia AGPLv3](https://img.shields.io/badge/Licencia-AGPL--3.0--only-blue)](LICENSE)
 
 [![Windows](https://img.shields.io/badge/Plataforma-Windows%20x64-0078D6?logo=windows&logoColor=white)](https://github.com/Fede1771/Editor-portable/releases)
-[![Versión publicada](https://img.shields.io/badge/Versi%C3%B3n-2.1.5-blue)](https://github.com/Fede1771/Editor-portable/releases/latest)
+[![Versión publicada](https://img.shields.io/badge/Versi%C3%B3n-2.1.6-blue)](https://github.com/Fede1771/Editor-portable/releases/latest)
 [![Procesamiento local](https://img.shields.io/badge/Procesamiento-Local-success)](#-privacidad-y-almacenamiento)
 [![Sin Administrador](https://img.shields.io/badge/Permisos-Sin%20Admin-brightgreen)](#-requisitos-del-usuario-final)
 [![Pruebas](https://img.shields.io/badge/Pruebas-252%20passed-success)](Proyecto/tests)
@@ -17,6 +17,15 @@
 El código propio se publica bajo **GNU AGPLv3 (AGPL-3.0-only)**.
 Podés usarlo, estudiarlo, modificarlo y redistribuirlo cumpliendo sus condiciones.
 Consultá la [licencia](LICENSE) y los [avisos de dependencias](THIRD_PARTY_NOTICES.md).
+
+## Novedades de 2.1.6
+
+- Iconos vectoriales en las herramientas y controles de zoom.
+- Pestañas, menús y bienvenida más coherentes con la paleta de Windows.
+- Búsqueda adaptada a tema claro y oscuro, con foco y botones identificables.
+- Se conserva la distribución portable y el procesamiento local.
+
+[Notas de la versión 2.1.6](docs/releases/2.1.6.md).
 
 ## 📑 Tabla de Contenidos
 

@@ -128,7 +128,8 @@ class ToolsPanel(QWidget):
             QWidget#ToolsPanel { background: palette(window); border-bottom: 1px solid palette(mid); }
             QToolButton { padding: 5px 8px; border: 1px solid transparent; border-radius: 5px; min-height: 19px; font-size: 9pt; }
             QToolButton:hover { background: palette(midlight); }
-            QToolButton:checked { background: palette(highlight); color: palette(highlighted-text); }
+            QToolButton:checked { background: palette(alternate-base); color: palette(window-text); border-color: palette(highlight); font-weight: 600; }
+            QToolButton:disabled { color: palette(disabled, window-text); }
             QToolButton:focus { border-color: palette(highlight); }
             QToolButton::menu-indicator { subcontrol-position: right center; right: 3px; }
             QToolButton::menu-button { background: transparent; border: none; width: 14px; }
@@ -203,7 +204,7 @@ class ToolsPanel(QWidget):
         self.quick_flow.setSpacing(3)
         layout.addWidget(self.quick)
         self.tools = QWidget(self)
-        self.tools_flow = FlowLayout(self.tools, spacing=3)
+        self.tools_flow = FlowLayout(self.tools, spacing=4)
         layout.addWidget(self.tools)
         self.groups = {}
         self.current_group = "Editar"
@@ -234,12 +235,28 @@ class ToolsPanel(QWidget):
             if is_nav_arrow:
                 button.setIconSize(QSize(12, 12))
 
+        tool_paths = {
+            "Seleccionar": "M5 3 L5 20 L10 15 L15 21 L18 19 L13 13 L20 12 Z",
+            "Editar texto": "M4 5 H20 M12 5 V20 M8 20 H16",
+            "Insertar imagen": "M3 4 H21 V20 H3 Z M3 16 L9 10 L15 16 L18 13 L21 16 M16 8 H17",
+            "Censurar": "M3 7 H21 V17 H3 Z M7 11 H17 M7 14 H14",
+            "Mano": "M7 12 V7 Q7 5 9 7 V11 V4 Q11 2 12 4 V11 V5 Q14 3 15 5 V12 V8 Q18 6 18 9 V16 Q17 21 12 21 Q8 21 6 17 L3 13 Q2 10 4 11 Z",
+            "－": "M5 12 H19",
+            "＋": "M5 12 H19 M12 5 V19",
+            "Buscar texto": "M16 10 A6 6 0 1 1 4 10 A6 6 0 1 1 16 10 M15 15 L21 21",
+        }
+
         def sync_label():
             if is_nav_arrow:
                 button.setText("")
             else:
                 button.setText(label)
-            if label == "Panel lateral":
+            if label in tool_paths:
+                svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='" + tool_paths[label] + "'/></svg>"
+                button.setIcon(_make_svg_icon(svg))
+                if label in ("－", "＋"):
+                    button.setText("")
+            elif label == "Panel lateral":
                 try:
                     button.setIcon(_make_svg_icon(SVG_SIDEBAR))
                 except Exception:

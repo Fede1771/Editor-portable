@@ -89,6 +89,8 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.status_pages)
         self._sync_private_mode_ui()
         self._update_controls()
+        from .visual_style import apply_editor_style
+        apply_editor_style(self)
 
     # ---------------------------------------------------------------- acciones
     def _act(self, text, slot, shortcut=None, tip=None, checkable=False):
