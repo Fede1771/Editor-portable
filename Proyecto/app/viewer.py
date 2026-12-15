@@ -357,12 +357,14 @@ class PdfView(QAbstractScrollArea):
                     return pno, table, row, row["y_split"], False
         return None
 
-    def select_table_cell(self, pno, table_index, row_index, column_index=0):
+    def select_table_cell(self, pno, table_index, row_index, column_index=0, tables=None):
         if self._tool not in (TOOL_TABLE, TOOL_SELECT) or self._rotation or self.doc[pno].rotation:
             self.close_table_toolbar()
             return
         from .operations import detect_tables_on_page
-        if pno not in self._tables_cache:
+        if tables is not None:
+            self._tables_cache[pno] = tables
+        elif pno not in self._tables_cache:
             self._tables_cache[pno] = detect_tables_on_page(self.doc[pno])
         tables = self._tables_cache[pno]
         if not 0 <= table_index < len(tables):

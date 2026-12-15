@@ -7,6 +7,251 @@ import re
 import pymupdf as fitz
 
 EPS = 0.15
+_SLIVER_EPS = 1.35
+
+_NUM_RE = re.compile(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?")
+_PAGE_WRAP_RE = re.compile(r"^\s*(?:q\s+/([A-Za-z0-9_.-]+)\s+Do\s+Q\s*)+$")
+_FORM_WRAP_RE = re.compile(r"^\s*/([A-Za-z0-9_.-]+)\s+Do\s*$")
+_XOBJ_ENTRY_RE = re.compile(r"/([A-Za-z0-9_.-]+)\s+(\d+)\s+0\s+R")
+
+
+def _fitz_to_pdf_rect(r: fitz.Rect, page_h: float) -> tuple[float, float, float, float]:
+    return (r.x0, page_h - r.y1, r.x1, page_h - r.y0)
+
+
+def _rect_transform(src_pdf: tuple[float, float, float, float], dst_pdf: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+    sw = src_pdf[2] - src_pdf[0]
+    sh = src_pdf[3] - src_pdf[1]
+    dw = dst_pdf[2] - dst_pdf[0]
+    dh = dst_pdf[3] - dst_pdf[1]
+    if abs(dw - sw) < 1e-4:
+        sx = 1.0
+        tx = dst_pdf[0] - src_pdf[0]
+    else:
+        sx = dw / sw
+        tx = dst_pdf[0] - src_pdf[0] * sx
+    if abs(dh - sh) < 1e-4:
+        sy = 1.0
+        ty = dst_pdf[1] - src_pdf[1]
+    else:
+        sy = dh / sh
+        ty = dst_pdf[1] - src_pdf[1] * sy
+    return (sx, sy, tx, ty)
+
+
+def _compose_mat(m2: tuple[float, float, float, float], m1: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+    return (m2[0] * m1[0], m2[1] * m1[1], m2[0] * m1[2] + m2[2], m2[1] * m1[3] + m2[3])
+
+
+def _apply_mat_rect(m: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+    return (m[0] * b[0] + m[2], m[1] * b[1] + m[3], m[0] * b[2] + m[2], m[1] * b[3] + m[3])
+
+
+def _inv_mat_rect(m: tuple[float, float, float, float], r: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+    return ((r[0] - m[2]) / m[0], (r[1] - m[3]) / m[1], (r[2] - m[2]) / m[0], (r[3] - m[3]) / m[1])
+
+
+def _parse_xobj_map(doc: fitz.Document, obj_xref: int) -> dict[str, int]:
+    kind, val = doc.xref_get_key(obj_xref, "Resources/XObject")
+    if kind == "xref":
+        val = doc.xref_object(int(val.split()[0]))
+    elif kind != "dict":
+        return {}
+    return {name: int(xid) for name, xid in _XOBJ_ENTRY_RE.findall(val)}
+
+
+def _parse_nums(doc: fitz.Document, xref: int, key: str) -> list[float] | None:
+    kind, val = doc.xref_get_key(xref, key)
+    if kind != "array":
+        return None
+    return [float(n) for n in _NUM_RE.findall(val)]
+
+
+def _extract_layers(doc: fitz.Document, page: fitz.Page):
+    """Extrae capas planas (target_xref, bbox_pdf, mat) si la página sólo envuelve Form XObjects."""
+    try:
+        raw = page.read_contents().decode("latin1")
+    except Exception:
+        return None
+    if not _PAGE_WRAP_RE.match(raw):
+        return None
+    names = re.findall(r"/([A-Za-z0-9_.-]+)\s+Do", raw)
+    if not names:
+        return None
+    xmap = _parse_xobj_map(doc, page.xref)
+    layers = []
+    for name in names:
+        fx = xmap.get(name)
+        if not fx or doc.xref_get_key(fx, "Subtype")[1] != "/Form":
+            return None
+        if doc.xref_get_key(fx, "Group")[0] != "null" or doc.xref_get_key(fx, "OC")[0] != "null":
+            return None
+        bbox = _parse_nums(doc, fx, "BBox")
+        if not bbox or len(bbox) != 4:
+            return None
+        mat_raw = _parse_nums(doc, fx, "Matrix")
+        if mat_raw is None:
+            mat = (1.0, 1.0, 0.0, 0.0)
+        elif len(mat_raw) == 6 and abs(mat_raw[1]) < 1e-7 and abs(mat_raw[2]) < 1e-7 and mat_raw[0] > 0 and mat_raw[3] > 0:
+            mat = (mat_raw[0], mat_raw[3], mat_raw[4], mat_raw[5])
+        else:
+            return None
+        try:
+            fraw = doc.xref_stream(fx).decode("latin1")
+        except Exception:
+            return None
+        m = _FORM_WRAP_RE.match(fraw)
+        if m:
+            inner_map = _parse_xobj_map(doc, fx)
+            target = inner_map.get(m.group(1))
+            if not target or doc.xref_get_key(target, "Subtype")[1] != "/Form":
+                return None
+            layers.append((target, tuple(bbox), mat))
+        else:
+            if mat != (1.0, 1.0, 0.0, 0.0):
+                return None
+            layers.append((fx, tuple(bbox), mat))
+    return layers
+
+
+def _import_page_as_form(doc: fitz.Document, src_doc: fitz.Document) -> int:
+    """Importa la página 0 de src_doc en doc como un único Form XObject reutilizable."""
+    w, h = src_doc[0].rect.width, src_doc[0].rect.height
+    tmp = doc.new_page(width=w, height=h)
+    try:
+        wrap_xref = tmp.show_pdf_page(tmp.rect, src_doc, 0, keep_proportion=False)
+        mat_raw = _parse_nums(doc, wrap_xref, "Matrix")
+        is_identity = mat_raw is None or (
+            len(mat_raw) == 6
+            and abs(mat_raw[0] - 1.0) < 1e-6
+            and abs(mat_raw[1]) < 1e-6
+            and abs(mat_raw[2]) < 1e-6
+            and abs(mat_raw[3] - 1.0) < 1e-6
+            and abs(mat_raw[4]) < 1e-6
+            and abs(mat_raw[5]) < 1e-6
+        )
+        if is_identity:
+            inner_map = _parse_xobj_map(doc, wrap_xref)
+            if len(inner_map) == 1:
+                inner_xref = next(iter(inner_map.values()))
+                if doc.xref_get_key(inner_xref, "Subtype")[1] == "/Form":
+                    return inner_xref
+        return wrap_xref
+    finally:
+        doc.delete_page(tmp.number)
+
+
+def _build_composed(doc: fitz.Document, pno: int, regions, *, overlay_doc=None, overlay_bbox_fitz=None, new_height=None) -> fitz.Page:
+    """Compone una página con Form XObjects planos de profundidad 1, evitando anidación exponencial."""
+    page = doc[pno]
+    w, h = page.rect.width, page.rect.height
+    out_h = h if new_height is None else new_height
+    layers = _extract_layers(doc, page)
+    if layers is None:
+        with fitz.open() as src:
+            src.insert_pdf(doc, from_page=pno, to_page=pno)
+            base_xref = _import_page_as_form(doc, src)
+        layers = [(base_xref, (0.0, 0.0, w, h), (1.0, 1.0, 0.0, 0.0))]
+
+    out_layers = []
+    for clip_fitz, dest_fitz in regions:
+        clip_r = fitz.Rect(clip_fitz)
+        dest_r = fitz.Rect(dest_fitz)
+        if clip_r.width <= 0.01 or clip_r.height <= 0.01 or dest_r.width <= 0.01 or dest_r.height <= 0.01:
+            continue
+        c_pdf = _fitz_to_pdf_rect(clip_r, h)
+        d_pdf = _fitz_to_pdf_rect(dest_r, out_h)
+        t_mat = _rect_transform(c_pdf, d_pdf)
+        cw = c_pdf[2] - c_pdf[0]
+        ch = c_pdf[3] - c_pdf[1]
+        for target_xref, lbbox, lmat in layers:
+            placed = _apply_mat_rect(lmat, lbbox)
+            ix0 = max(placed[0], c_pdf[0])
+            iy0 = max(placed[1], c_pdf[1])
+            ix1 = min(placed[2], c_pdf[2])
+            iy1 = min(placed[3], c_pdf[3])
+            iw = ix1 - ix0
+            ih = iy1 - iy0
+            if iw <= 0.01 or ih <= 0.01:
+                continue
+            pw = placed[2] - placed[0]
+            ph = placed[3] - placed[1]
+            if (iw < _SLIVER_EPS and pw > 4.0 and cw > 4.0) or (ih < _SLIVER_EPS and ph > 4.0 and ch > 4.0):
+                continue
+            new_bbox = _inv_mat_rect(lmat, (ix0, iy0, ix1, iy1))
+            new_mat = _compose_mat(t_mat, lmat)
+            out_layers.append((target_xref, new_bbox, new_mat))
+
+    if overlay_doc is not None:
+        ov_xref = _import_page_as_form(doc, overlay_doc)
+        if overlay_bbox_fitz is not None:
+            ov_bbox = _fitz_to_pdf_rect(fitz.Rect(overlay_bbox_fitz), out_h)
+        else:
+            ov_bbox = (0.0, 0.0, w, out_h)
+        out_layers.append((ov_xref, ov_bbox, (1.0, 1.0, 0.0, 0.0)))
+
+    composed = doc.new_page(width=w, height=out_h)
+    xobj_entries = []
+    stream_parts = []
+    for idx, (target_xref, bbox, mat) in enumerate(out_layers):
+        name = f"TeFrm{idx}"
+        fx = doc.get_new_xref()
+        obj_str = (
+            f"<< /Type /XObject /Subtype /Form "
+            f"/BBox [{bbox[0]:.6f} {bbox[1]:.6f} {bbox[2]:.6f} {bbox[3]:.6f}] "
+            f"/Matrix [{mat[0]:.6f} 0 0 {mat[1]:.6f} {mat[2]:.6f} {mat[3]:.6f}] "
+            f"/Resources << /XObject << /Base {target_xref} 0 R >> >> >>"
+        )
+        doc.update_object(fx, obj_str)
+        doc.update_stream(fx, b"/Base Do")
+        xobj_entries.append(f"/{name} {fx} 0 R")
+        stream_parts.append(f"q /{name} Do Q")
+    res_xref = doc.get_new_xref()
+    doc.update_object(res_xref, f"<< /XObject << {' '.join(xobj_entries)} >> >>")
+    cnt_xref = doc.get_new_xref()
+    doc.update_object(cnt_xref, "<< >>")
+    doc.update_stream(cnt_xref, "\n".join(stream_parts).encode("ascii"))
+    doc.xref_set_key(composed.xref, "Resources", f"{res_xref} 0 R")
+    doc.xref_set_key(composed.xref, "Contents", f"{cnt_xref} 0 R")
+    return composed
+
+
+def _merge_cell_regions(mapped_cells):
+    """Agrupa celdas contiguas que comparten la misma transformación afín horizontal."""
+    by_row: dict[tuple[float, float], list[list[float]]] = {}
+    for x0, y0, x1, y1, left, right in mapped_cells:
+        if x1 - x0 <= EPS or y1 - y0 <= EPS:
+            continue
+        sx = (right - left) / (x1 - x0)
+        tx = left - x0 * sx
+        by_row.setdefault((round(y0, 2), round(y1, 2)), []).append([x0, y0, x1, y1, left, right, sx, tx])
+    horiz = []
+    for items in by_row.values():
+        items.sort(key=lambda v: v[0])
+        cur = items[0]
+        for nxt in items[1:]:
+            if abs(cur[2] - nxt[0]) < 1.0 and abs(cur[6] - nxt[6]) < 1e-4 and abs(cur[7] - nxt[7]) < 0.05:
+                cur[2] = nxt[2]
+                cur[5] = nxt[5]
+            else:
+                horiz.append(cur)
+                cur = nxt
+        horiz.append(cur)
+    horiz.sort(key=lambda v: (round(v[0], 2), round(v[2], 2), v[1]))
+    merged = []
+    for item in horiz:
+        if (
+            merged
+            and abs(merged[-1][0] - item[0]) < 0.5
+            and abs(merged[-1][2] - item[2]) < 0.5
+            and abs(merged[-1][3] - item[1]) < 1.0
+            and abs(merged[-1][6] - item[6]) < 1e-4
+            and abs(merged[-1][7] - item[7]) < 0.05
+        ):
+            merged[-1][3] = item[3]
+        else:
+            merged.append(item)
+    return [(v[0], v[1], v[2], v[3], v[4], v[5]) for v in merged]
 
 
 def visible_paths(page):
@@ -96,7 +341,7 @@ def _line(page, a, b, style):
                    dashes=style.get("dashes"), stroke_opacity=style.get("stroke_opacity", 1))
 
 
-def _blank_row(page, paths, row, y0, y1, *, horizontal=False):
+def _blank_row(page, paths, row, y0, y1, *, horizontal=False, bottom=False):
     """Extiende sólo las divisiones que existen en esta fila, no toda la tabla."""
     cells = [fitz.Rect(c) for c in row["cells"] if c]
     sample_y = (row["bbox"][1] + row["bbox"][3]) / 2
@@ -104,24 +349,24 @@ def _blank_row(page, paths, row, y0, y1, *, horizontal=False):
         page.draw_rect(fitz.Rect(cell.x0, y0, cell.x1, y1), color=None,
                        fill=_fill_at(paths, fitz.Point((cell.x0 + cell.x1) / 2, sample_y)))
     bounds = fitz.Rect(row["bbox"])
+    drawn_x: set[float] = set()
     for a, b, style in _segments(paths):
         if abs(a.x - b.x) < EPS and min(a.y, b.y) <= sample_y <= max(a.y, b.y):
             if bounds.x0 - 2 <= a.x <= bounds.x1 + 2:
-                _line(page, fitz.Point(a.x, y0), fitz.Point(a.x, y1), style)
-    if horizontal:
+                kx = round(a.x, 1)
+                if kx not in drawn_x:
+                    drawn_x.add(kx)
+                    _line(page, fitz.Point(a.x, y0), fitz.Point(a.x, y1), style)
+    if horizontal or bottom:
         candidates = [(abs(a.y - bounds.y1), a, b, style) for a, b, style in _segments(paths)
                       if abs(a.y - b.y) < EPS and min(a.x, b.x) < bounds.x1
                       and max(a.x, b.x) > bounds.x0 and abs(a.y - bounds.y1) < 2]
         if candidates:
             _, a, b, style = min(candidates, key=lambda v: v[0])
-            _line(page, fitz.Point(bounds.x0, y0), fitz.Point(bounds.x1, y0), style)
-
-
-def _copy(target, source, clip, dest=None):
-    clip = fitz.Rect(clip)
-    dest = fitz.Rect(dest if dest is not None else clip)
-    if clip.width > .01 and clip.height > .01 and dest.width > .01 and dest.height > .01:
-        target.show_pdf_page(dest, source, 0, clip=clip, keep_proportion=False)
+            if horizontal:
+                _line(page, fitz.Point(bounds.x0, y0), fitz.Point(bounds.x1, y0), style)
+            if bottom:
+                _line(page, fitz.Point(bounds.x0, y1), fitz.Point(bounds.x1, y1), style)
 
 
 def _check_page(page):
@@ -226,16 +471,26 @@ def edit_row(doc, pno, table, row_index, *, height=None, insert=None, expand_pag
             raise ValueError("No hay espacio suficiente al pie de la página. Reducí el alto para conservar el tamaño del PDF.")
     w, h = page.rect.width, page.rect.height
     new_h = h + delta if expand_page else h
-    with fitz.open() as source:
-        source.insert_pdf(doc, from_page=pno, to_page=pno)
-        composed = doc.new_page(width=w, height=new_h)
-        _copy(composed, source, (0, 0, w, split + min(delta, 0)))
-        _copy(composed, source, (0, split, w, h if expand_page else h - max(delta, 0)),
-              (0, split + delta, w, h + delta if expand_page else h + min(delta, 0)))
-        if delta > 0:
-            if extend_borders:
-                _blank_row(composed, paths, row, split, split + delta, horizontal=bool(insert))
+    regions = [
+        ((0, 0, w, split + min(delta, 0)), (0, 0, w, split + min(delta, 0))),
+        (
+            (0, split, w, h if expand_page else h - max(delta, 0)),
+            (0, split + delta, w, h + delta if expand_page else h + min(delta, 0)),
+        ),
+    ]
+    ov_doc = None
+    ov_bbox = None
+    if delta > 0 and extend_borders:
+        ov_doc = fitz.open()
+        ov_page = ov_doc.new_page(width=w, height=new_h)
+        _blank_row(ov_page, paths, row, split, split + delta, horizontal=bool(insert), bottom=(insert == "below"))
+        ov_bbox = fitz.Rect(bounds.x0 - 3.0, split - 0.6, bounds.x1 + 3.0, split + delta + 0.6) & fitz.Rect(0, 0, w, new_h)
+    try:
+        composed = _build_composed(doc, pno, regions, overlay_doc=ov_doc, overlay_bbox_fitz=ov_bbox, new_height=new_h)
         _commit(doc, pno, composed, moves, delta)
+    finally:
+        if ov_doc is not None:
+            ov_doc.close()
 
 
 def insert_column(doc, pno, table, column_index, *, before=False):
@@ -257,46 +512,88 @@ def insert_column(doc, pno, table, column_index, *, before=False):
         if kind == "array" and (fitz.Rect([float(n) for n in raw.strip("[]").split()]) * page.transformation_matrix).intersects(bbox):
             raise ValueError("Esta tabla contiene una nota, enlace o formulario. Movelo fuera de la tabla antes de redistribuir columnas.")
     paths = visible_paths(page)
+    segs = list(_segments(paths))
     cells = {tuple(c) for r in table["rows"] for c in r["cells"] if c}
     # Incluir el grosor exterior para no dejar restos de la grilla anterior.
     outer = fitz.Rect(bbox.x0 - 2, bbox.y0 - 2, bbox.x1 + 2, bbox.y1 + 2) & page.rect
-    with fitz.open() as source:
-        source.insert_pdf(doc, from_page=pno, to_page=pno)
-        composed = doc.new_page(width=page.rect.width, height=page.rect.height)
-        p = source[0].rect
-        for clip in [(0, 0, p.width, outer.y0), (0, outer.y1, p.width, p.height),
-                     (0, outer.y0, outer.x0, outer.y1), (outer.x1, outer.y0, p.width, outer.y1)]:
-            _copy(composed, source, clip)
-        for cell_tuple in sorted(cells, key=lambda c: (c[1], c[0])):
-            cell = fitz.Rect(cell_tuple)
-            merged = cell.width > width + 2
-            covers = cell.x0 + EPS < split < cell.x1 - EPS
-            covers |= merged and ((before and abs(cell.x0 - split) < EPS) or (not before and abs(cell.x1 - split) < EPS))
-            left = bbox.x0 + (cell.x0 - bbox.x0) * factor
-            right = bbox.x0 + (cell.x1 - bbox.x0) * factor
-            if cell.x0 >= split - EPS and not (covers and before):
-                left += extra
-            if cell.x1 > split + EPS or covers:
-                right += extra
-            # Cada celda se copia completa: el texto de un encabezado combinado no se corta.
-            clip = fitz.Rect(cell.x0 - .6, cell.y0 - .6, cell.x1 + .6, cell.y1 + .6) & outer
-            padding = .6 * (right - left) / cell.width
-            target = fitz.Rect(left - padding, cell.y0 - .6, right + padding, cell.y1 + .6)
-            _copy(composed, source, clip, target)
-            at_boundary = abs((cell.x0 if before else cell.x1) - split) < EPS
-            if at_boundary and not covers:
-                x0 = bbox.x0 + (split - bbox.x0) * factor
-                new = fitz.Rect(x0, cell.y0, x0 + extra, cell.y1)
-                fill = _fill_at(paths, fitz.Point((cell.x0 + cell.x1) / 2, (cell.y0 + cell.y1) / 2))
-                composed.draw_rect(new, color=None, fill=fill)
-                # Copiar estilos de los bordes de la celda contigua, no imponer negro.
-                for a, b, style in _segments(paths):
-                    if abs(a.y - b.y) < EPS and min(abs(a.y - cell.y0), abs(a.y - cell.y1)) < 1.2 and min(a.x,b.x) < cell.x1 and max(a.x,b.x) > cell.x0:
-                        _line(composed, fitz.Point(new.x0, a.y), fitz.Point(new.x1, a.y), style)
-                    elif abs(a.x - b.x) < EPS and abs(a.x - split) < 1.2 and min(a.y,b.y) <= cell.y0 + 2 and max(a.y,b.y) >= cell.y1 - 2:
-                        _line(composed, fitz.Point(new.x0, cell.y0), fitz.Point(new.x0, cell.y1), style)
-                        _line(composed, fitz.Point(new.x1, cell.y0), fitz.Point(new.x1, cell.y1), style)
+    w, h = page.rect.width, page.rect.height
+    regions = [
+        ((0, 0, w, outer.y0), (0, 0, w, outer.y0)),
+        ((0, outer.y1, w, h), (0, outer.y1, w, h)),
+        ((0, outer.y0, outer.x0, outer.y1), (0, outer.y0, outer.x0, outer.y1)),
+        ((outer.x1, outer.y0, w, outer.y1), (outer.x1, outer.y0, w, outer.y1)),
+    ]
+    mapped = []
+    ov_cells = []
+    for cell_tuple in sorted(cells, key=lambda c: (c[1], c[0])):
+        cell = fitz.Rect(cell_tuple)
+        merged = cell.width > width + 2
+        covers = cell.x0 + EPS < split < cell.x1 - EPS
+        covers |= merged and ((before and abs(cell.x0 - split) < EPS) or (not before and abs(cell.x1 - split) < EPS))
+        left = bbox.x0 + (cell.x0 - bbox.x0) * factor
+        right = bbox.x0 + (cell.x1 - bbox.x0) * factor
+        if cell.x0 >= split - EPS and not (covers and before):
+            left += extra
+        if cell.x1 > split + EPS or covers:
+            right += extra
+        mapped.append((cell.x0, cell.y0, cell.x1, cell.y1, left, right))
+        at_boundary = abs((cell.x0 if before else cell.x1) - split) < EPS
+        if at_boundary and not covers:
+            ov_cells.append(cell)
+
+    for x0, y0, x1, y1, left, right in _merge_cell_regions(mapped):
+        # Cada región contigua se copia completa: el texto de un encabezado combinado no se corta.
+        clip = fitz.Rect(x0 - .6, y0 - .6, x1 + .6, y1 + .6) & outer
+        padding = .6 * (right - left) / (x1 - x0)
+        target = fitz.Rect(left - padding, y0 - .6, right + padding, y1 + .6)
+        regions.append((clip, target))
+
+    ov_doc = None
+    ov_bbox = None
+    if ov_cells:
+        ov_doc = fitz.open()
+        ov_page = ov_doc.new_page(width=w, height=h)
+        nx0 = bbox.x0 + (split - bbox.x0) * factor
+        nx1 = nx0 + extra
+        ov_bbox = fitz.Rect(nx0 - 0.6, min(c.y0 for c in ov_cells) - 0.6, nx1 + 0.6, max(c.y1 for c in ov_cells) + 0.6) & page.rect
+        drawn_h: set[float] = set()
+        drawn_v: set[tuple[float, float]] = set()
+        for cell in ov_cells:
+            new = fitz.Rect(nx0, cell.y0, nx1, cell.y1)
+            fill = _fill_at(paths, fitz.Point((cell.x0 + cell.x1) / 2, (cell.y0 + cell.y1) / 2))
+            ov_page.draw_rect(new, color=None, fill=fill)
+            # Copiar estilos de los bordes de la celda contigua sin duplicar segmentos superpuestos.
+            top_cands = []
+            bot_cands = []
+            vert_cands = []
+            for a, b, style in segs:
+                if abs(a.y - b.y) < EPS and min(a.x, b.x) < cell.x1 and max(a.x, b.x) > cell.x0:
+                    if abs(a.y - cell.y0) < 1.2:
+                        top_cands.append((abs(a.y - cell.y0), a.y, style))
+                    if abs(a.y - cell.y1) < 1.2:
+                        bot_cands.append((abs(a.y - cell.y1), a.y, style))
+                elif abs(a.x - b.x) < EPS and abs(a.x - split) < 1.2 and min(a.y, b.y) <= cell.y0 + 2 and max(a.y, b.y) >= cell.y1 - 2:
+                    vert_cands.append((abs(a.x - split), style))
+            for cands in (top_cands, bot_cands):
+                if cands:
+                    _, ay, style = min(cands, key=lambda v: v[0])
+                    hkey = round(ay, 1)
+                    if hkey not in drawn_h:
+                        drawn_h.add(hkey)
+                        _line(ov_page, fitz.Point(new.x0, ay), fitz.Point(new.x1, ay), style)
+            if vert_cands:
+                _, style = min(vert_cands, key=lambda v: v[0])
+                vkey = (round(cell.y0, 1), round(cell.y1, 1))
+                if vkey not in drawn_v:
+                    drawn_v.add(vkey)
+                    _line(ov_page, fitz.Point(new.x0, cell.y0), fitz.Point(new.x0, cell.y1), style)
+                    _line(ov_page, fitz.Point(new.x1, cell.y0), fitz.Point(new.x1, cell.y1), style)
+    try:
+        composed = _build_composed(doc, pno, regions, overlay_doc=ov_doc, overlay_bbox_fitz=ov_bbox)
         _commit(doc, pno, composed)
+    finally:
+        if ov_doc is not None:
+            ov_doc.close()
 
 
 def delete_row(doc, pno, table, row_index):
@@ -325,12 +622,12 @@ def delete_row(doc, pno, table, row_index):
     delta = -bounds.height
     moves = _object_moves(page, bounds.y1, delta)
     w, h = page.rect.width, page.rect.height
-    with fitz.open() as source:
-        source.insert_pdf(doc, from_page=pno, to_page=pno)
-        composed = doc.new_page(width=w, height=h)
-        _copy(composed, source, (0, 0, w, bounds.y0))
-        _copy(composed, source, (0, bounds.y1, w, h), (0, bounds.y0, w, h + delta))
-        _commit(doc, pno, composed, moves, delta)
+    regions = [
+        ((0, 0, w, bounds.y0), (0, 0, w, bounds.y0)),
+        ((0, bounds.y1, w, h), (0, bounds.y0, w, h + delta)),
+    ]
+    composed = _build_composed(doc, pno, regions)
+    _commit(doc, pno, composed, moves, delta)
 
 
 def delete_column(doc, pno, table, column_index):
@@ -354,21 +651,25 @@ def delete_column(doc, pno, table, column_index):
         return bbox.x0 + (x - bbox.x0 - min(width, max(0, x - left))) * factor
     outer = fitz.Rect(bbox.x0 - 2, bbox.y0 - 2, bbox.x1 + 2, bbox.y1 + 2) & page.rect
     cells = {tuple(c) for row in table["rows"] for c in row["cells"] if c}
-    with fitz.open() as source:
-        source.insert_pdf(doc, from_page=pno, to_page=pno)
-        composed = doc.new_page(width=page.rect.width, height=page.rect.height)
-        p = source[0].rect
-        for clip in [(0, 0, p.width, outer.y0), (0, outer.y1, p.width, p.height),
-                     (0, outer.y0, outer.x0, outer.y1), (outer.x1, outer.y0, p.width, outer.y1)]:
-            _copy(composed, source, clip)
-        for coords in sorted(cells, key=lambda c: (c[1], c[0])):
-            cell = fitz.Rect(coords)
-            if cell.x0 >= left - EPS and cell.x1 <= right + EPS:
-                continue
-            x0, x1 = mapped(cell.x0), mapped(cell.x1)
-            if x1 - x0 < EPS:
-                continue
-            clip = fitz.Rect(cell.x0 - .6, cell.y0 - .6, cell.x1 + .6, cell.y1 + .6) & outer
-            padding = .6 * (x1 - x0) / cell.width
-            _copy(composed, source, clip, (x0 - padding, cell.y0 - .6, x1 + padding, cell.y1 + .6))
-        _commit(doc, pno, composed)
+    w, h = page.rect.width, page.rect.height
+    regions = [
+        ((0, 0, w, outer.y0), (0, 0, w, outer.y0)),
+        ((0, outer.y1, w, h), (0, outer.y1, w, h)),
+        ((0, outer.y0, outer.x0, outer.y1), (0, outer.y0, outer.x0, outer.y1)),
+        ((outer.x1, outer.y0, w, outer.y1), (outer.x1, outer.y0, w, outer.y1)),
+    ]
+    kept = []
+    for coords in sorted(cells, key=lambda c: (c[1], c[0])):
+        cell = fitz.Rect(coords)
+        if cell.x0 >= left - EPS and cell.x1 <= right + EPS:
+            continue
+        x0, x1 = mapped(cell.x0), mapped(cell.x1)
+        if x1 - x0 < EPS:
+            continue
+        kept.append((cell.x0, cell.y0, cell.x1, cell.y1, x0, x1))
+    for cx0, cy0, cx1, cy1, tx0, tx1 in _merge_cell_regions(kept):
+        clip = fitz.Rect(cx0 - .6, cy0 - .6, cx1 + .6, cy1 + .6) & outer
+        padding = .6 * (tx1 - tx0) / (cx1 - cx0)
+        regions.append((clip, (tx0 - padding, cy0 - .6, tx1 + padding, cy1 + .6)))
+    composed = _build_composed(doc, pno, regions)
+    _commit(doc, pno, composed)

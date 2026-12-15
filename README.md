@@ -22,6 +22,7 @@ Consultá la [licencia](LICENSE) y los [avisos de dependencias](THIRD_PARTY_NOTI
 
 - Nuevo icono de hoja y lápiz coral sobre tinta azul, distinguible del Visor PDF.
 - Original SVG editable e ICO multirresolución para escritorio y barra de tareas.
+- **Edición de tablas más fluida y estable:** composición vectorial plana de Form XObjects (profundidad 1) que evita el cuelgue al insertar múltiples columnas seguidas, fusión de regiones contiguas, deduplicación de bordes y caché de detección tras editar.
 
 [Notas de la versión 2.1.7](docs/releases/2.1.7.md).
 
@@ -143,7 +144,7 @@ Para maximizar el espacio útil de visualización del documento, la interfaz pre
 
 ## 📊 Guía específica de edición de tablas
 
-El editor incluye un **motor de edición vectorial de tablas** (`app/table_edit.py`) diseñado para modificar la estructura de grillas existentes sin convertir la página en una imagen rasterizada ni alterar la identidad del objeto `Page`.
+El editor incluye un **motor de edición vectorial de tablas** (`app/table_edit.py`) diseñado para modificar la estructura de grillas existentes sin convertir la página en una imagen rasterizada ni alterar la identidad del objeto `Page`. Utiliza **composición vectorial plana (profundidad 1)** y fusión de regiones contiguas, lo que mantiene un rendimiento lineal incluso tras múltiples inserciones consecutivas de columnas o filas.
 
 ### Flujo de trabajo paso a paso:
 
@@ -317,13 +318,14 @@ Las versiones corresponden al [entorno fijado en el lock](Proyecto/requirements/
 | **QSettings** | Conserva preferencias e historial; normalmente usa el Registro de Windows. Con `EDITORPDF_SETTINGS_DIR` escribe un INI aislado. | Centraliza la configuración y permite aislarla en pruebas sin modificar las preferencias del sistema. |
 | **PyMuPDF 2.0 / MuPDF** | Abre y renderiza PDFs, extrae texto, detecta tablas, compone páginas, edita contenido, administra anotaciones, formularios, combinación y cifrado. | Motor de alto rendimiento de Artifex MuPDF integrado en C/C++. Permite composición vectorial directa en memoria sin convertir páginas a mapas de bits. |
 | **Motor de Edición In Situ con Blindaje Geométrico (`app/content_ops.py`)** | Aísla y sustituye texto con confinamiento físico estricto, clasificación espacial relativa por centros y preservación de vectores (`PDF_REDACT_LINE_ART_NONE`). | Previene la eliminación accidental de letras descendentes/ascendentes en líneas contiguas y resguarda tarjetas visuales, cajas y fondos oscuros sin añadir bordes artificiales. |
+| **Motor Vectorial de Tablas con Composición Plana (`app/table_edit.py`)** | Recompone grillas mediante Form XObjects planos de profundidad 1 (`_build_composed`), fusión de franjas contiguas (`_merge_cell_regions`) y deduplicación de bordes. | Evita la anidación exponencial de Form XObjects al insertar varias columnas o filas consecutivas y mantiene la página 100% vectorial y liviana. |
 | **pypdf 6.21.2** | Analiza objetos y streams PDF para formularios, apariencias y validación estructural de documentos. | Complementa a MuPDF con acceso a bajo nivel a estructuras PDF en Python puro. |
 | **Tesseract y modelos `spa` / `eng`** | Reconocen texto en español e inglés mediante la integración OCR de MuPDF; los archivos `.traineddata` están en `Proyecto/data/tessdata/`. | Permiten digitalizar páginas escaneadas localmente, sin invocar ejecutables externos ni requerir conexión a internet. |
 | **Biblioteca estándar de Python** | `multiprocessing` con `spawn` aísla trabajos PDF pesados; `tempfile`, `pathlib`, `os.replace` y `shutil` gestionan archivos de forma atómica; `json`, `re` manejan datos y validaciones. | Resuelve la persistencia y la concurrencia de forma confiable sin dependencias externas innecesarias. |
 | **PyInstaller 6.22.3** | Empaqueta Python, módulos, DLL y recursos en una distribución `onedir` con ejecutable y carpeta `_internal/`. | Permite distribuir la aplicación a cualquier equipo Windows sin necesidad de tener Python instalado ni privilegios de administrador. |
 | **Tcl/Tk del splash de PyInstaller** | Presenta la imagen de inicio configurada en el archivo `.spec`, antes de que se muestre la ventana Qt. | Brinda respuesta visual inmediata durante la carga inicial del motor en equipos estándar. |
 | **PDF, HTML y CSS** | PDF es el formato de trabajo principal. MuPDF Story permite maquetar fragmentos HTML y CSS cuando se requiere renderizado tipográfico. | Estándares documentales universales para maquetación y lectura. |
-| **pytest 9.1.1** | Ejecuta 252 pruebas automatizadas de edición, guardado, seguridad, procesos, interfaz, centrado de miniaturas y blindaje geométrico; utiliza documentos sintéticos y preferencias aisladas. | Garantiza la integridad del código y previene regresiones en cada versión. |
+| **pytest 9.1.1** | Ejecuta 252 pruebas automatizadas de edición, guardado, seguridad, procesos, interfaz, centrado de miniaturas, múltiples inserciones de columnas y ediciones combinadas de tablas, además de blindaje geométrico; utiliza documentos sintéticos y preferencias aisladas. | Garantiza la integridad del código y previene regresiones en cada versión. |
 | **Git y GitHub Releases** | Versionan el código y distribuyen el ZIP portable y las notas de cada publicación. | Separan el control de versiones de código fuente de los binarios distribuidos. |
 | **Markdown y Mermaid** | Presentan la guía de uso, tablas técnicas y diagramas de arquitectura en el repositorio. | Documentación interactiva y legible directamente en la plataforma de alojamiento. |
 

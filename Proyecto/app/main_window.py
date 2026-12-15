@@ -957,7 +957,7 @@ class MainWindow(QMainWindow):
             tables = ops.detect_tables_on_page(tab.doc[pno])
             match = next((t for t in tables if abs(t["bbox"][0] - table["bbox"][0]) < 3 and abs(t["bbox"][1] - table["bbox"][1]) < 3), None)
             if match:
-                tab.view.select_table_cell(pno, match["index"], row, column)
+                tab.view.select_table_cell(pno, match["index"], row, column, tables=tables)
             else:
                 tab.view.close_table_toolbar()
             self.statusBar().showMessage(message + " Deshacer con Ctrl+Z", 4000)

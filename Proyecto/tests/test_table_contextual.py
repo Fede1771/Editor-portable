@@ -1,5 +1,6 @@
 """Regresiones de inserción, estilo, objetos PDF y barra contextual."""
 import math
+import time
 
 import pymupdf as fitz
 import pytest
@@ -323,3 +324,68 @@ def test_compact_tools_keep_menus_visible_and_finder_reaches_commands(qapp, tabl
     window.hide()
     window.current_tab().close_document()
     window.deleteLater()
+
+
+def test_many_consecutive_column_insertions_stay_fast_and_flat(table_doc):
+    # 1. Tabla densa 10x3: 10 inserciones seguidas sin explosión exponencial de Form XObjects
+    dense = fitz.open()
+    page = dense.new_page(width=595, height=842)
+    x0, y0, rows, cols, cw, rh = 30, 80, 10, 3, 175, 28
+    for r in range(rows + 1):
+        page.draw_line((x0, y0 + r * rh), (x0 + cols * cw, y0 + r * rh), color=(0, 0, 0), width=1)
+    for c in range(cols + 1):
+        page.draw_line((x0 + c * cw, y0), (x0 + c * cw, y0 + rows * rh), color=(0, 0, 0), width=1)
+    for r in range(rows):
+        for c in range(cols):
+            page.insert_text((x0 + c * cw + 5, y0 + r * rh + 18), f"R{r}C{c}", fontsize=9)
+
+    t0 = time.perf_counter()
+    for step in range(10):
+        tbl = ops.detect_tables_on_page(dense[0])[0]
+        table_edit.insert_column(dense, 0, tbl, step % tbl["col_count"], before=(step % 2 == 1))
+    elapsed = time.perf_counter() - t0
+
+    assert elapsed < 5.0
+    final_tbl = ops.detect_tables_on_page(dense[0])[0]
+    assert final_tbl["col_count"] == 13
+    assert final_tbl["row_count"] == 10
+    assert len(dense[0].get_drawings(extended=True)) < 2000
+    txt = dense[0].get_text()
+    for r in range(rows):
+        for c in range(cols):
+            assert txt.count(f"R{r}C{c}") == 1
+    dense.close()
+
+    # 2. Tabla con encabezado combinado (table_doc): 8 inserciones + guardar/reabrir + 2 más
+    for step in range(8):
+        table_edit.insert_column(table_doc, 0, _table(table_doc), step % _table(table_doc)["col_count"], before=(step % 2 == 1))
+    res = _table(table_doc)
+    assert res["col_count"] == 10
+    assert sum(c is not None for c in res["rows"][0]["cells"]) == 1
+    for word in ("Curso", "Inicio", "Fin", "15/07/2026", "Notas al pie"):
+        assert table_doc[0].get_text().count(word) == 1
+
+    with fitz.open(stream=table_doc.tobytes(garbage=3, deflate=True), filetype="pdf") as reopened:
+        for step in range(2):
+            table_edit.insert_column(reopened, 0, _table(reopened), 0, before=(step == 1))
+        assert _table(reopened)["col_count"] == 12
+        assert len(reopened[0].get_drawings(extended=True)) < 2000
+
+
+def test_mixed_repeated_table_edits_and_text_edit_preserve_structure(table_doc):
+    table_edit.insert_column(table_doc, 0, _table(table_doc), 0, before=False)
+    table_edit.edit_row(table_doc, 0, _table(table_doc), 1, insert="below", height=24)
+    table_edit.edit_row(table_doc, 0, _table(table_doc), 1, height=40, expand_page=True)
+    table_edit.delete_column(table_doc, 0, _table(table_doc), 1)
+    table_edit.delete_row(table_doc, 0, _table(table_doc), 2)
+    table_doc[0].insert_text((60, 420), "Extra")
+    for step in range(4):
+        table_edit.insert_column(table_doc, 0, _table(table_doc), step % _table(table_doc)["col_count"], before=(step % 2 == 0))
+
+    res = _table(table_doc)
+    assert res["col_count"] == 6
+    assert res["row_count"] == 3
+    assert len(table_doc[0].get_drawings(extended=True)) < 2500
+    txt = table_doc[0].get_text()
+    for word in ("Curso", "Extra", "Notas al pie"):
+        assert txt.count(word) == 1
