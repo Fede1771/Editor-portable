@@ -278,8 +278,8 @@ def add_background(doc: fitz.Document, pages: list[int], color: tuple) -> None:
 def detect_tables_on_page(page: fitz.Page) -> list[dict]:
     """Detecta tablas en una página usando PyMuPDF y extrae metadata de filas y columnas."""
     try:
-        from .table_edit import visible_paths
-        paths = [p for p in visible_paths(page) if p.get("color") is not None and "s" in p["type"]]
+        from .table_edit import table_border_paths, visible_paths
+        paths = table_border_paths(visible_paths(page))
         options = {"paths": paths, "strategy": "lines_strict"}
         # PyMuPDF 2 activa por defecto un análisis de maquetación que puede
         # omitir filas vacías y bordes de tablas recién editadas.

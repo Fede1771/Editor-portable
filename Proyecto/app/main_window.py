@@ -131,7 +131,7 @@ class MainWindow(QMainWindow):
         self.a_prev = self._act("◀", lambda: v("prev_page"), None, "Página anterior")
         self.a_next = self._act("▶", lambda: v("next_page"), None, "Página siguiente")
         self.a_side = self._act("Panel lateral", self._toggle_side, "F4", "Mostrar u ocultar el panel lateral", checkable=True)
-        self.a_find = self._act("🔍 Buscar…", self.show_find_bar, "Ctrl+F", "Buscar texto en el documento")
+        self.a_find = self._act("Buscar…", self.show_find_bar, "Ctrl+F", "Buscar texto en el documento")
         self.a_find_next = self._act("Buscar siguiente", self._find_next, "F3", "Ir a la coincidencia siguiente")
         self.a_find_prev = self._act("Buscar anterior", self._find_prev, "Shift+F3", "Ir a la coincidencia anterior")
 
@@ -149,24 +149,24 @@ class MainWindow(QMainWindow):
         self.a_move_down = self._act("Mover páginas hacia abajo", lambda: self.move_pages(1), "Alt+Down")
         self.a_split = self._act("Dividir documento…", self.split_document)
         self.a_crop = self._act("Recortar páginas…", self.crop_pages)
-        self.a_expand_table = self._act("📐 Ampliar fila / grilla de tabla…", self.expand_table_row, None, "Ampliar el alto de una fila desplazando el contenido inferior")
+        self.a_expand_table = self._act("Ampliar fila o grilla de tabla…", self.expand_table_row, None, "Ampliar el alto de una fila desplazando el contenido inferior")
         self.a_watermark = self._act("Marca de agua…", self.watermark)
         self.a_background = self._act("Color de fondo…", self.background)
         self.a_header = self._act("Encabezado, pie y numeración…", self.header_footer)
 
         # Herramientas de interacción, anotación y edición de contenido
-        self.a_tool_pan = self._act("🖐 Mano", lambda: self._set_active_tool(TOOL_PAN), "H", "Desplazar con la mano", checkable=True)
-        self.a_tool_select = self._act("🔤 Seleccionar", lambda: self._set_active_tool(TOOL_SELECT), "V", "Seleccionar y copiar texto", checkable=True)
+        self.a_tool_pan = self._act("Mano", lambda: self._set_active_tool(TOOL_PAN), "H", "Desplazar con la mano", checkable=True)
+        self.a_tool_select = self._act("Seleccionar", lambda: self._set_active_tool(TOOL_SELECT), "V", "Seleccionar y copiar texto", checkable=True)
         self.a_tool_text = self._act("Editar texto", lambda: self._set_active_tool(TOOL_TEXT), "T", "Editar texto existente o insertar un cuadro de texto", checkable=True)
-        self.a_tool_redact = self._act("⬛ Censurar", lambda: self._set_active_tool(TOOL_REDACT), "R", "Censurar / Redactar permanentemente", checkable=True)
-        self.a_tool_image = self._act("🖼 Imagen", lambda: self._set_active_tool(TOOL_IMAGE), "I", "Insertar imagen en la página", checkable=True)
+        self.a_tool_redact = self._act("Censurar", lambda: self._set_active_tool(TOOL_REDACT), "R", "Censurar / Redactar permanentemente", checkable=True)
+        self.a_tool_image = self._act("Imagen", lambda: self._set_active_tool(TOOL_IMAGE), "I", "Insertar imagen en la página", checkable=True)
         self.a_tool_table = self._act("Tablas", lambda: self._set_active_tool(TOOL_TABLE), "B", "Seleccionar una celda para insertar filas, columnas o cambiar su alto", checkable=True)
-        self.a_tool_link = self._act("🔗 Enlace", lambda: self._set_active_tool(TOOL_LINK), "L", "Insertar enlace web o salto de página", checkable=True)
-        self.a_tool_pen = self._act("✏ Lápiz", lambda: self._set_active_tool(TOOL_PEN), "P", "Dibujar a mano alzada", checkable=True)
-        self.a_tool_highlight = self._act("🖍 Resaltar", lambda: self._set_active_tool(TOOL_HIGHLIGHT), "Shift+H", "Resaltar texto o área", checkable=True)
-        self.a_tool_underline = self._act("⎁ Subrayar", lambda: self._set_active_tool(TOOL_UNDERLINE), "Shift+U", "Subrayar texto", checkable=True)
-        self.a_tool_strikeout = self._act("̶S̶ Tachar", lambda: self._set_active_tool(TOOL_STRIKEOUT), "Shift+K", "Tachar texto", checkable=True)
-        self.a_tool_note = self._act("💬 Nota", lambda: self._set_active_tool(TOOL_NOTE), "N", "Agregar nota adhesiva o comentario", checkable=True)
+        self.a_tool_link = self._act("Enlace", lambda: self._set_active_tool(TOOL_LINK), "L", "Insertar enlace web o salto de página", checkable=True)
+        self.a_tool_pen = self._act("Lápiz", lambda: self._set_active_tool(TOOL_PEN), "P", "Dibujar a mano alzada", checkable=True)
+        self.a_tool_highlight = self._act("Resaltar", lambda: self._set_active_tool(TOOL_HIGHLIGHT), "Shift+H", "Resaltar texto o área", checkable=True)
+        self.a_tool_underline = self._act("Subrayar", lambda: self._set_active_tool(TOOL_UNDERLINE), "Shift+U", "Subrayar texto", checkable=True)
+        self.a_tool_strikeout = self._act("Tachar", lambda: self._set_active_tool(TOOL_STRIKEOUT), "Shift+K", "Tachar texto", checkable=True)
+        self.a_tool_note = self._act("Nota", lambda: self._set_active_tool(TOOL_NOTE), "N", "Agregar nota adhesiva o comentario", checkable=True)
 
         self.a_fill_forms = self._act("Completar campos de formulario…", self.fill_form_fields, None, "Inspeccionar y editar campos de formulario (AcroForms)")
         self.a_flatten_forms = self._act("Aplanar formulario (Flatten)…", self.flatten_form_fields, None, "Convertir campos interactivos en contenido estático fijo")
@@ -194,8 +194,8 @@ class MainWindow(QMainWindow):
         self.a_attachments = self._act("Archivos adjuntos…", self.show_attachments, "Ctrl+Shift+A", "Ver y gestionar los archivos adjuntos incrustados en el PDF")
 
         # Privacidad y Cero Huella
-        self.a_private_mode = self._act("🛡️ Sesión Privada", self.toggle_private_mode, None, "Cero persistencia: no guarda historial ni rutas en el registro", checkable=True)
-        self.a_clear_privacy = self._act("🧹 Limpiar historial y temporales…", self.clear_all_traces_now, None, "Destruir de inmediato archivos temporales e historial")
+        self.a_private_mode = self._act("Sesión privada", self.toggle_private_mode, None, "Cero persistencia: no guarda historial ni rutas en el registro", checkable=True)
+        self.a_clear_privacy = self._act("Limpiar historial y temporales…", self.clear_all_traces_now, None, "Destruir de inmediato archivos temporales e historial")
 
         self.utility_actions = [
             self.a_export_images, self.a_ocr, self.a_compress,
@@ -350,7 +350,7 @@ class MainWindow(QMainWindow):
         # Acciones de Archivo
         menu.addAction(self.a_open)
         menu.addAction(self.a_combine)
-        self.menu_recents = menu.addMenu("🕒 Documentos recientes")
+        self.menu_recents = menu.addMenu("Documentos recientes")
         self._update_recent_menu()
 
         menu.addSeparator()
@@ -367,11 +367,11 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
 
         # Páginas
-        sub_pages = menu.addMenu("📑 Páginas")
+        sub_pages = menu.addMenu("Páginas")
         self._fill_pages_menu(sub_pages, full=True)
 
         # Herramientas
-        sub_tools = menu.addMenu("🛠️ Herramientas")
+        sub_tools = menu.addMenu("Herramientas")
         sub_tools.addAction(self.a_ocr)
         sub_tools.addAction(self.a_fill_forms)
         sub_tools.addAction(self.a_flatten_forms)
@@ -384,11 +384,11 @@ class MainWindow(QMainWindow):
         sub_tools.addAction(self.a_extract_imgs)
 
         # Exportar
-        sub_export = menu.addMenu("📤 Exportar a…")
+        sub_export = menu.addMenu("Exportar a…")
         sub_export.addAction(self.a_export_images)
 
         # Visualización
-        sub_view = menu.addMenu("👁️ Visualización")
+        sub_view = menu.addMenu("Visualización")
         sub_mode = sub_view.addMenu("Modo de lectura")
         sub_mode.addAction("Continuo", lambda: self._view_do("set_mode", MODE_CONTINUOUS))
         sub_mode.addAction("Una página", lambda: self._view_do("set_mode", MODE_SINGLE))
@@ -563,7 +563,7 @@ class MainWindow(QMainWindow):
 
         total_att = tab.attachments.count()
         if total_att > 0:
-            self.status_msg.setText(f"📎 Este documento contiene {total_att} archivo(s) adjunto(s). Visibles en la pestaña 'Adjuntos' del panel lateral.")
+            self.status_msg.setText(f"Este documento contiene {total_att} archivo(s) adjunto(s). Visibles en la pestaña 'Adjuntos' del panel lateral.")
             tab.side.setCurrentIndex(3)
 
         self._update_controls()
@@ -907,29 +907,51 @@ class MainWindow(QMainWindow):
                 snippet = v._selected_text.strip().replace("\n", " ")
                 if len(snippet) > 25:
                     snippet = snippet[:25] + "…"
-                self.statusBar().showMessage(f"📋 Copiado al portapapeles: «{snippet}»", 3000)
+                self.statusBar().showMessage(f"Copiado al portapapeles: «{snippet}»", 3000)
             else:
                 self.statusBar().showMessage("No hay texto seleccionado para copiar.", 2000)
 
+    def _run_table_edit_with_expand_prompt(self, tab: DocTab, make_fn, message: str, pno: int) -> bool:
+        try:
+            tab.run_edit(make_fn(False), select=[pno], goto=pno)
+            self.status_msg.setText(message)
+            return True
+        except table_edit.InsufficientPageSpaceError:
+            resp = QMessageBox.question(
+                self,
+                "Sin espacio al pie de la página",
+                "No hay espacio suficiente al pie de la página manteniendo el tamaño actual.\n\n"
+                "¿Querés ampliar la altura de la página para hacer lugar?",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.Yes,
+            )
+            if resp != QMessageBox.Yes:
+                return False
+            return self._edit(tab, make_fn(True), message, select=[pno], goto=pno)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "No se pudo completar", str(exc))
+            return False
+
     def _on_table_row_expand_requested(self, tab: DocTab, pno: int, y_split: float, delta_y: float, bbox, cols):
-        success = self._edit(
+        success = self._run_table_edit_with_expand_prompt(
             tab,
-            lambda d: ops.expand_table_row(
-                d,
-                pno,
-                y_split,
-                delta_y,
-                table_bbox=bbox,
-                column_xs=cols,
-                extend_borders=True,
-                expand_page=False,
+            lambda expand_page: (
+                lambda d: ops.expand_table_row(
+                    d,
+                    pno,
+                    y_split,
+                    delta_y,
+                    table_bbox=bbox,
+                    column_xs=cols,
+                    extend_borders=True,
+                    expand_page=expand_page,
+                )
             ),
             f"Fila ampliada en página {pno + 1} (+{delta_y:.0f} pt)",
-            select=[pno],
-            goto=pno,
+            pno,
         )
         if success:
-            self.statusBar().showMessage(f"Fila ampliada (+{delta_y * 25.4 / 72:.1f} mm) — Deshacer con Ctrl+Z", 4000)
+            self.statusBar().showMessage(f"Fila ampliada (+{delta_y * 25.4 / 72:.1f} mm). Deshacer con Ctrl+Z", 4000)
 
     def _on_table_edit_requested(self, tab: DocTab, request):
         action = request["action"]
@@ -939,21 +961,32 @@ class MainWindow(QMainWindow):
         pno, table = request["page"], request["table"]
         row, column = request["row"], request["column"]
         if action == "delete_row":
-            fn = lambda doc: table_edit.delete_row(doc, pno, table, row)
+            ok = self._edit(tab, lambda doc: table_edit.delete_row(doc, pno, table, row),
+                            "Fila eliminada; el contenido inferior se acomodó hacia arriba.", select=[pno], goto=pno)
             message = "Fila eliminada; el contenido inferior se acomodó hacia arriba."
         elif action == "delete_column":
-            fn = lambda doc: table_edit.delete_column(doc, pno, table, column)
+            ok = self._edit(tab, lambda doc: table_edit.delete_column(doc, pno, table, column),
+                            "Columna eliminada; se redistribuyó el ancho de las restantes.", select=[pno], goto=pno)
             message = "Columna eliminada; se redistribuyó el ancho de las restantes."
         elif action in ("column_after", "column_before"):
-            fn = lambda doc, col=column: table_edit.insert_column(doc, pno, table, col, before=action == "column_before")
+            ok = self._edit(tab, lambda doc, col=column: table_edit.insert_column(doc, pno, table, col, before=action == "column_before"),
+                            "Columna insertada; se redistribuyó el ancho dentro de la tabla.", select=[pno], goto=pno)
             message = "Columna insertada; se redistribuyó el ancho dentro de la tabla."
             column += action == "column_after"
         else:
             insert = {"row_above": "above", "row_below": "below"}.get(action)
-            fn = lambda doc, selected_row=row: table_edit.edit_row(doc, pno, table, selected_row, height=request["height"], insert=insert)
+            height_arg = None if insert else request["height"]
             message = "Fila insertada con el estilo original." if insert else "Alto de fila actualizado."
+            ok = self._run_table_edit_with_expand_prompt(
+                tab,
+                lambda expand_page, selected_row=row: (
+                    lambda doc: table_edit.edit_row(doc, pno, table, selected_row, height=height_arg, insert=insert, expand_page=expand_page)
+                ),
+                message,
+                pno,
+            )
             row += action == "row_below"
-        if self._edit(tab, fn, message, select=[pno], goto=pno):
+        if ok:
             tables = ops.detect_tables_on_page(tab.doc[pno])
             match = next((t for t in tables if abs(t["bbox"][0] - table["bbox"][0]) < 3 and abs(t["bbox"][1] - table["bbox"][1]) < 3), None)
             if match:
@@ -1401,10 +1434,10 @@ class MainWindow(QMainWindow):
         self.a_private_mode.setChecked(priv)
         if priv:
             self.setWindowTitle("Editor PDF Portable [SESIÓN PRIVADA]")
-            self.a_private_mode.setText("🛡️ Sesión Privada (Activa)")
+            self.a_private_mode.setText("Sesión privada (activa)")
         else:
             self.setWindowTitle("Editor PDF Portable")
-            self.a_private_mode.setText("🛡️ Sesión Privada")
+            self.a_private_mode.setText("Sesión privada")
 
     def clear_all_traces_now(self):
         ans = QMessageBox.question(
@@ -1737,7 +1770,7 @@ class MainWindow(QMainWindow):
 
         for p in recents:
             name = os.path.basename(p)
-            act = self.menu_recents.addAction(f"📄 {name}")
+            act = self.menu_recents.addAction(name)
             act.setToolTip(p)
             act.triggered.connect(lambda _checked=False, target=p: self.open_file(target))
 

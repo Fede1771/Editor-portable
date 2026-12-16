@@ -6,7 +6,7 @@ import tempfile
 
 import pymupdf as fitz
 from PySide6.QtCore import QItemSelectionModel, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QFileDialog, QListWidget, QListWidgetItem, QMenu, QMessageBox,
     QSplitter, QStyle, QStyledItemDelegate, QTabWidget, QTreeWidget, QTreeWidgetItem,
@@ -52,8 +52,10 @@ class ThumbnailDelegate(QStyledItemDelegate):
             card_w = min(thumb_w + 12, max(20, available_w - 4))
             cx = rect.x() + max(0, (available_w - card_w) // 2)
             card_rect = QRect(cx, y - 2, card_w, thumb_h + 24)
-            painter.setBrush(QColor(0, 120, 215, 30))
-            painter.setPen(QPen(QColor(0, 120, 215), 1.5))
+            accent = option.palette.color(QPalette.Highlight)
+            accent_fill = QColor(accent.red(), accent.green(), accent.blue(), 32)
+            painter.setBrush(accent_fill)
+            painter.setPen(QPen(accent, 1.5))
             painter.drawRoundedRect(card_rect, 6, 6)
             painter.restore()
 
@@ -571,53 +573,30 @@ class DocTab(QWidget):
             return
 
         menu = QMenu(self)
-        menu.setStyleSheet("""
-            QMenu {
-                background-color: #ffffff;
-                border: 1px solid #c8ccd0;
-                border-radius: 6px;
-                padding: 4px;
-                font-size: 9pt;
-            }
-            QMenu::item {
-                padding: 6px 24px 6px 10px;
-                border-radius: 4px;
-                color: #202124;
-            }
-            QMenu::item:selected {
-                background-color: #e8f0fe;
-                color: #1a73e8;
-            }
-            QMenu::separator {
-                height: 1px;
-                background-color: #dadce0;
-                margin: 4px 6px;
-            }
-        """)
 
         num_txt = f"{len(sel)} página{'s' if len(sel) > 1 else ''}"
 
-        act_rot_cw = menu.addAction("🔄 Girar 90° a la derecha")
+        act_rot_cw = menu.addAction("Girar 90° a la derecha")
         act_rot_cw.triggered.connect(lambda: self._rotate_thumb_pages(sel, 90))
 
-        act_rot_ccw = menu.addAction("🔄 Girar 90° a la izquierda")
+        act_rot_ccw = menu.addAction("Girar 90° a la izquierda")
         act_rot_ccw.triggered.connect(lambda: self._rotate_thumb_pages(sel, 270))
 
         menu.addSeparator()
 
-        act_dup = menu.addAction(f"📋 Duplicar {num_txt}")
+        act_dup = menu.addAction(f"Duplicar {num_txt}")
         act_dup.triggered.connect(lambda: self._duplicate_thumb_pages(sel))
 
-        act_del = menu.addAction(f"🗑 Eliminar {num_txt}")
+        act_del = menu.addAction(f"Eliminar {num_txt}")
         act_del.triggered.connect(lambda: self._delete_thumb_pages(sel))
 
         menu.addSeparator()
 
         last_p = sel[-1]
-        act_blank = menu.addAction("📄 Insertar página en blanco después")
+        act_blank = menu.addAction("Insertar página en blanco después")
         act_blank.triggered.connect(lambda: self._insert_blank_after(last_p))
 
-        act_extract = menu.addAction(f"📤 Extraer {num_txt} a nuevo PDF…")
+        act_extract = menu.addAction(f"Extraer {num_txt} a nuevo PDF…")
         act_extract.triggered.connect(lambda: self._extract_thumb_pages(sel))
 
         menu.exec(self.thumbs.viewport().mapToGlobal(pos))

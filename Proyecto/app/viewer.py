@@ -6,7 +6,7 @@ import math
 
 import pymupdf as fitz
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QCursor, QImage, QPainter, QPen, QPixmap, QKeySequence
+from PySide6.QtGui import QBrush, QColor, QCursor, QImage, QPainter, QPalette, QPen, QPixmap, QKeySequence
 from PySide6.QtWidgets import QAbstractScrollArea, QApplication, QMenu, QToolTip
 
 from .selection_popup import TextSelectionPopup
@@ -1022,25 +1022,35 @@ class PdfView(QAbstractScrollArea):
         if self._tool in (TOOL_TABLE, TOOL_SELECT) and self._table_selection:
             pno, table, row, col = self._table_selection
             if pno in self._page_rects:
+                accent = self.palette().color(QPalette.Highlight)
+                preview_accent = self.palette().color(QPalette.Link)
                 target_page = self._page_rects[pno].translated(dx, dy)
                 selection_rect = self._map_rect(pno, fitz.Rect(row["bbox"])).translated(target_page.topLeft())
-                painter.fillRect(selection_rect, QColor(99, 102, 241, 25))
-                painter.setPen(QPen(QColor(99, 102, 241, 180), 1))
+                painter.fillRect(selection_rect, QColor(accent.red(), accent.green(), accent.blue(), 25))
+                painter.setPen(QPen(QColor(accent.red(), accent.green(), accent.blue(), 180), 1))
                 painter.drawRect(selection_rect)
                 xs = table["column_xs"]
-                cell = fitz.Rect(xs[col], row["bbox"][1], xs[col + 1], row["bbox"][3])
-                painter.setPen(QPen(QColor(99, 102, 241), 2))
+                col_mid = (xs[col] + xs[col + 1]) / 2.0
+                matched_cell = next(
+                    (fitz.Rect(c) for c in row.get("cells", []) if c and c[0] - 1.5 <= col_mid <= c[2] + 1.5),
+                    None,
+                )
+                cell = matched_cell or fitz.Rect(xs[col], row["bbox"][1], xs[col + 1], row["bbox"][3])
+                painter.setPen(QPen(accent, 2))
                 painter.drawRect(self._map_rect(pno, cell).translated(target_page.topLeft()))
                 if self._table_preview_height is not None:
                     rb = row["bbox"]
                     preview = fitz.Rect(rb[0], rb[1], rb[2], rb[1] + self._table_preview_height)
-                    painter.setPen(QPen(QColor(16, 185, 129), 1.5, Qt.DashLine))
+                    painter.setPen(QPen(preview_accent, 1.5, Qt.DashLine))
                     painter.drawRect(self._map_rect(pno, preview).translated(target_page.topLeft()))
 
         # Visualización interactiva para herramienta de tabla (TOOL_TABLE)
         if self._tool == TOOL_TABLE and self._hover_table_info is not None:
             pno, t, r, y_split, is_on_splitter = self._hover_table_info
             if pno in self._page_rects:
+                accent = self.palette().color(QPalette.Highlight)
+                preview_accent = self.palette().color(QPalette.Link)
+                origin_color = self.palette().color(QPalette.Mid)
                 target_page = self._page_rects[pno].translated(dx, dy)
                 p_w = self._sizes[pno][0]
                 x0 = t["bbox"][0] if t else 30.0
@@ -1050,32 +1060,32 @@ class PdfView(QAbstractScrollArea):
                 if t is not None:
                     tb = fitz.Rect(t["bbox"])
                     v_tb = self._map_rect(pno, tb).translated(target_page.topLeft())
-                    painter.fillRect(v_tb, QColor(99, 102, 241, 15))
-                    painter.setPen(QPen(QColor(99, 102, 241, 80), 1, Qt.DashLine))
+                    painter.fillRect(v_tb, QColor(accent.red(), accent.green(), accent.blue(), 15))
+                    painter.setPen(QPen(QColor(accent.red(), accent.green(), accent.blue(), 80), 1, Qt.DashLine))
                     painter.drawRect(v_tb)
 
                 # Resaltar la fila detectada
                 if r is not None:
                     rb = fitz.Rect(r["bbox"])
                     v_rb = self._map_rect(pno, rb).translated(target_page.topLeft())
-                    painter.fillRect(v_rb, QColor(99, 102, 241, 35))
+                    painter.fillRect(v_rb, QColor(accent.red(), accent.green(), accent.blue(), 35))
 
                 split_rect = fitz.Rect(x0, y_split - 1.0, x1, y_split + 1.0)
                 v_split = self._map_rect(pno, split_rect).translated(target_page.topLeft())
 
                 if self._table_drag_active:
-                    # Zona elástica expandida (verde esmeralda translúcido)
+                    # Zona elástica expandida con color del tema activo
                     delta_y = max(0.0, self._table_drag_current_y - self._table_drag_start_y)
                     if delta_y > 0:
                         exp_rect = fitz.Rect(x0, y_split, x1, y_split + delta_y)
                         v_exp = self._map_rect(pno, exp_rect).translated(target_page.topLeft())
-                        painter.fillRect(v_exp, QColor(16, 185, 129, 45))
-                        painter.setPen(QPen(QColor(16, 185, 129, 180), 1, Qt.DashLine))
+                        painter.fillRect(v_exp, QColor(preview_accent.red(), preview_accent.green(), preview_accent.blue(), 40))
+                        painter.setPen(QPen(QColor(preview_accent.red(), preview_accent.green(), preview_accent.blue(), 180), 1, Qt.DashLine))
                         painter.drawRect(v_exp)
 
                         # Líneas guía verticales de columnas si existen
                         if t and t.get("column_xs"):
-                            painter.setPen(QPen(QColor(16, 185, 129, 140), 1, Qt.DotLine))
+                            painter.setPen(QPen(QColor(preview_accent.red(), preview_accent.green(), preview_accent.blue(), 140), 1, Qt.DotLine))
                             for col_x in t["column_xs"]:
                                 if x0 <= col_x <= x1:
                                     cr = fitz.Rect(col_x, y_split, col_x, y_split + delta_y)
@@ -1083,24 +1093,24 @@ class PdfView(QAbstractScrollArea):
                                     painter.drawLine(int(v_cr.left()), int(v_cr.top()), int(v_cr.left()), int(v_cr.bottom()))
 
                     # Línea de origen (corte inicial)
-                    painter.setPen(QPen(QColor(100, 116, 139, 180), 1, Qt.DashLine))
+                    painter.setPen(QPen(QColor(origin_color.red(), origin_color.green(), origin_color.blue(), 200), 1, Qt.DashLine))
                     painter.drawLine(int(v_split.left()), int(v_split.center().y()), int(v_split.right()), int(v_split.center().y()))
 
                     # Línea elástica arrastrada
                     drag_rect = fitz.Rect(x0, self._table_drag_current_y - 1.5, x1, self._table_drag_current_y + 1.5)
                     v_drag = self._map_rect(pno, drag_rect).translated(target_page.topLeft())
-                    painter.setPen(QPen(QColor(16, 185, 129), 2, Qt.SolidLine))
+                    painter.setPen(QPen(preview_accent, 2, Qt.SolidLine))
                     painter.drawLine(int(v_drag.left()), int(v_drag.center().y()), int(v_drag.right()), int(v_drag.center().y()))
 
                     # Puntos de control en extremos y centro
                     mid_x = (v_drag.left() + v_drag.right()) / 2
-                    painter.setBrush(QBrush(QColor(16, 185, 129)))
+                    painter.setBrush(QBrush(preview_accent))
                     painter.drawEllipse(QPointF(mid_x, v_drag.center().y()), 4, 4)
                     painter.drawEllipse(QPointF(v_drag.left(), v_drag.center().y()), 3, 3)
                     painter.drawEllipse(QPointF(v_drag.right(), v_drag.center().y()), 3, 3)
                 else:
                     # Línea en reposo / hover
-                    col = QColor(99, 102, 241) if is_on_splitter else QColor(99, 102, 241, 160)
+                    col = accent if is_on_splitter else QColor(accent.red(), accent.green(), accent.blue(), 160)
                     painter.setPen(QPen(col, 2 if is_on_splitter else 1, Qt.SolidLine if is_on_splitter else Qt.DashLine))
                     painter.drawLine(int(v_split.left()), int(v_split.center().y()), int(v_split.right()), int(v_split.center().y()))
                     if is_on_splitter:
@@ -1270,7 +1280,7 @@ class PdfView(QAbstractScrollArea):
                 delta_y = self._table_drag_current_y - self._table_drag_start_y
                 QToolTip.showText(
                     event.globalPosition().toPoint(),
-                    f"📐 +{delta_y:.0f} pt (soltá para ampliar fila)",
+                    f"+{delta_y:.0f} pt (soltá para ampliar fila)",
                     self.viewport(),
                 )
                 self.viewport().update()
@@ -1342,7 +1352,7 @@ class PdfView(QAbstractScrollArea):
                     if hover_link:
                         self.viewport().setCursor(QCursor(Qt.PointingHandCursor))
                         dest = hover_link.get("uri") or f"Ir a página {hover_link.get('page', 0) + 1}"
-                        QToolTip.showText(event.globalPosition().toPoint(), f"🔗 {dest}", self.viewport())
+                        QToolTip.showText(event.globalPosition().toPoint(), dest, self.viewport())
                         tip_shown = True
                     else:
                         self._update_cursor()
@@ -1539,55 +1549,32 @@ class PdfView(QAbstractScrollArea):
                     pass
 
         menu = QMenu(self)
-        menu.setStyleSheet("""
-            QMenu {
-                background-color: #ffffff;
-                border: 1px solid #c8ccd0;
-                border-radius: 6px;
-                padding: 4px;
-                font-size: 9pt;
-            }
-            QMenu::item {
-                padding: 6px 24px 6px 10px;
-                border-radius: 4px;
-                color: #202124;
-            }
-            QMenu::item:selected {
-                background-color: #e8f0fe;
-                color: #1a73e8;
-            }
-            QMenu::separator {
-                height: 1px;
-                background-color: #dadce0;
-                margin: 4px 6px;
-            }
-        """)
 
         if self._selected_text.strip():
-            act_copy = menu.addAction("📋 Copiar")
+            act_copy = menu.addAction("Copiar")
             act_copy.setShortcut(QKeySequence.Copy)
             act_copy.triggered.connect(self._copy_selection)
 
             menu.addSeparator()
 
-            act_hl = menu.addAction("🖍 Resaltar")
+            act_hl = menu.addAction("Resaltar")
             act_hl.triggered.connect(self._highlight_selection)
 
-            act_ul = menu.addAction("̲U̲ Subrayar")
+            act_ul = menu.addAction("Subrayar")
             act_ul.triggered.connect(self._underline_selection)
 
-            act_so = menu.addAction("̶S̶ Tachar")
+            act_so = menu.addAction("Tachar")
             act_so.triggered.connect(self._strikeout_selection)
 
             menu.addSeparator()
 
-            act_edit = menu.addAction("✏️ Editar este texto…")
+            act_edit = menu.addAction("Editar este texto…")
             act_edit.triggered.connect(self._on_edit_selection_requested)
 
             snippet = self._selected_text.strip().replace("\n", " ")
             if len(snippet) > 22:
                 snippet = snippet[:20] + "…"
-            act_search = menu.addAction(f"🔍 Buscar «{snippet}»")
+            act_search = menu.addAction(f"Buscar «{snippet}»")
             act_search.triggered.connect(lambda: self.searchRequested.emit(self._selected_text.strip()))
         else:
             act_fit_w = menu.addAction("Ajustar al ancho")

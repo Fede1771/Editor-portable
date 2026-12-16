@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import operations as ops
+from .visual_style import muted_text
 
 
 class PageScopeBox(QGroupBox):
@@ -174,8 +175,8 @@ class HeaderFooterDialog(_BaseDialog):
         self.digits.setValue(6)
         self.color = _ColorButton(QColor(0, 0, 0))
         self.form.addRow("Texto:", self.text)
-        hint = QLabel("Variables: {n} número · {total} total de páginas · {bates} número Bates")
-        hint.setStyleSheet("color: gray;")
+        hint = QLabel("Variables: {n} número, {total} total de páginas, {bates} número Bates")
+        hint.setStyleSheet(f"color: {muted_text(self)};")
         hint.setWordWrap(True)
         self.form.addRow("", hint)
         self.form.addRow("Posición:", self.position)
@@ -419,8 +420,8 @@ class TextEditDialog(_BaseDialog):
             self.chk_autofit.setChecked(True)
             self.form.addRow("", self.chk_autofit)
 
-            hint = QLabel("✨ Propiedades detectadas automáticamente (tipografía, estilo, tamaño, color y alineación).")
-            hint.setStyleSheet("color: #2b7bb9; font-weight: 500;")
+            hint = QLabel("Formato detectado del texto seleccionado (tipografía, tamaño, color y alineación).")
+            hint.setStyleSheet(f"color: {muted_text(self)};")
             hint.setWordWrap(True)
             self.form.addRow("", hint)
         else:
@@ -636,22 +637,22 @@ class CompressPdfDialog(_BaseDialog):
 
         self.btn_group = QButtonGroup(self)
 
-        self.rb_standard = QRadioButton("📂 Archivo Digital Corporativo (Recomendado)")
+        self.rb_standard = QRadioButton("Archivo Digital Corporativo (Recomendado)")
         self.rb_standard.setStyleSheet("font-weight: bold;")
-        self.lbl_standard_desc = QLabel("   Equilibrio óptimo para repositorios y gestión de siniestros (180 DPI · Calidad 80%).")
-        self.lbl_standard_desc.setStyleSheet("font-size: 8.5pt;")
+        self.lbl_standard_desc = QLabel("   Equilibrio óptimo para repositorios y gestión de siniestros (180 DPI, calidad 80%).")
+        self.lbl_standard_desc.setStyleSheet(f"font-size: 8.5pt; color: {muted_text(self)};")
 
-        self.rb_email = QRadioButton("📧 Envío por Correo / Póliza Ligera (< 5 MB)")
+        self.rb_email = QRadioButton("Envío por Correo / Póliza Ligera (< 5 MB)")
         self.rb_email.setStyleSheet("font-weight: bold;")
-        self.lbl_email_desc = QLabel("   Compresión alta para enviar pólizas o certificados por email sin rebotar (130 DPI · Calidad 65%).")
-        self.lbl_email_desc.setStyleSheet("font-size: 8.5pt;")
+        self.lbl_email_desc = QLabel("   Compresión alta para enviar pólizas o certificados por email sin rebotar (130 DPI, calidad 65%).")
+        self.lbl_email_desc.setStyleSheet(f"font-size: 8.5pt; color: {muted_text(self)};")
 
-        self.rb_high = QRadioButton("⚖️ Legajo Pericial / Siniestros (Máxima Nitidez)")
+        self.rb_high = QRadioButton("Legajo Pericial / Siniestros (Máxima Nitidez)")
         self.rb_high.setStyleSheet("font-weight: bold;")
-        self.lbl_high_desc = QLabel("   Preserva al máximo detalles de fotos de daños periciales y firmas (300 DPI · Calidad 92%).")
-        self.lbl_high_desc.setStyleSheet("font-size: 8.5pt;")
+        self.lbl_high_desc = QLabel("   Preserva al máximo detalles de fotos de daños periciales y firmas (300 DPI, calidad 92%).")
+        self.lbl_high_desc.setStyleSheet(f"font-size: 8.5pt; color: {muted_text(self)};")
 
-        self.rb_custom = QRadioButton("🛠️ Personalizado")
+        self.rb_custom = QRadioButton("Personalizado")
         self.rb_custom.setStyleSheet("font-weight: bold;")
 
         self.btn_group.addButton(self.rb_standard, 1)
@@ -700,7 +701,7 @@ class CompressPdfDialog(_BaseDialog):
         self.form.addRow(self.custom_box)
 
         # Opciones adicionales de privacidad
-        self.chk_sanitize = QCheckBox("🛡️ Eliminar metadatos confidenciales (autor, fecha y software de creación)")
+        self.chk_sanitize = QCheckBox("Eliminar metadatos confidenciales (autor, fecha y software de creación)")
         self.chk_sanitize.setChecked(True)
         self.form.addRow("", self.chk_sanitize)
 
@@ -807,7 +808,7 @@ class FillFormsDialog(_BaseDialog):
 
         if not fields:
             lbl_empty = QLabel("Este documento no contiene campos de formulario interactivos.")
-            lbl_empty.setStyleSheet("color: #666; font-style: italic;")
+            lbl_empty.setStyleSheet(f"color: {muted_text(self)}; font-style: italic;")
             self.form.addRow(lbl_empty)
         else:
             for f in fields:
@@ -822,8 +823,8 @@ class FillFormsDialog(_BaseDialog):
                 labels = f.get("choice_labels") or choices
 
                 if is_sig:
-                    lbl_sig = QLabel("🔏 Firma Digital Protegida (Solo lectura)")
-                    lbl_sig.setStyleSheet("color: #1a73e8; font-weight: bold;")
+                    lbl_sig = QLabel("Firma Digital Protegida (Solo lectura)")
+                    lbl_sig.setStyleSheet("color: palette(link); font-weight: bold;")
                     self.form.addRow(f"{label_txt} (Pág {f['page']+1}):", lbl_sig)
                 elif ftype == "CheckBox":
                     chk = QCheckBox("Marcado")

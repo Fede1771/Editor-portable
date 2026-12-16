@@ -9,11 +9,13 @@ from urllib.parse import unquote, urlparse
 
 import pymupdf as fitz
 from PySide6.QtCore import Qt, QUrl, Signal
-from PySide6.QtGui import QCursor, QDesktopServices
+from PySide6.QtGui import QCursor, QDesktopServices, QPalette
 from PySide6.QtWidgets import (
     QApplication, QDialog, QFrame, QHBoxLayout, QLabel,
     QPushButton, QSizePolicy, QVBoxLayout,
 )
+
+from .visual_style import muted_text
 
 DANGEROUS_EXTENSIONS = {
     ".exe", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh",
@@ -392,62 +394,53 @@ class SecurityBanner(QFrame):
 
     sanitizeRequested = Signal()
 
-    _WARN_STYLE = """
-        QFrame {
-            background-color: #fff3cd;
-            border-bottom: 1px solid #ffeeba;
-            padding: 4px 12px;
-        }
-        QLabel {
-            color: #856404;
-            font-size: 9pt;
-        }
-        QPushButton#btn_sanitize {
-            background-color: #d39e00;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            padding: 4px 10px;
-            font-weight: bold;
-            font-size: 8.5pt;
-        }
-        QPushButton#btn_sanitize:hover {
-            background-color: #ba8b00;
-        }
-        QPushButton#btn_close {
-            background: transparent;
-            border: none;
-            color: #856404;
-            font-size: 11pt;
-            font-weight: bold;
-        }
-        QPushButton#btn_close:hover {
-            color: #533f03;
-        }
-    """
+    def _is_dark(self) -> bool:
+        return self.palette().color(QPalette.Window).lightness() < 128
 
-    _CLEAN_STYLE = """
-        QFrame {
-            background-color: #d4edda;
-            border-bottom: 1px solid #c3e6cb;
-            padding: 4px 12px;
-        }
-        QLabel {
-            color: #155724;
-            font-size: 9pt;
-        }
-    """
+    def _warn_style(self) -> str:
+        if self._is_dark():
+            return """
+                QFrame { background-color: #3a2e0b; border-bottom: 1px solid #6b5314; padding: 4px 12px; }
+                QLabel { color: #f8e3a3; font-size: 9pt; }
+                QPushButton#btn_sanitize { background-color: #b78103; color: #ffffff; border: 1px solid transparent; border-radius: 4px; padding: 4px 10px; font-weight: bold; font-size: 8.5pt; }
+                QPushButton#btn_sanitize:hover { background-color: #9c6d02; }
+                QPushButton#btn_sanitize:focus, QPushButton#btn_close:focus { border: 1px solid palette(highlight); }
+                QPushButton#btn_close { background: transparent; border: 1px solid transparent; border-radius: 4px; color: #f8e3a3; font-size: 10pt; font-weight: bold; padding: 2px 6px; }
+                QPushButton#btn_close:hover { background-color: rgba(255, 255, 255, 25); }
+            """
+        return """
+            QFrame { background-color: #fff3cd; border-bottom: 1px solid #ffeeba; padding: 4px 12px; }
+            QLabel { color: #664d03; font-size: 9pt; }
+            QPushButton#btn_sanitize { background-color: #b78103; color: #ffffff; border: 1px solid transparent; border-radius: 4px; padding: 4px 10px; font-weight: bold; font-size: 8.5pt; }
+            QPushButton#btn_sanitize:hover { background-color: #996c02; }
+            QPushButton#btn_sanitize:focus, QPushButton#btn_close:focus { border: 1px solid palette(highlight); }
+            QPushButton#btn_close { background: transparent; border: 1px solid transparent; border-radius: 4px; color: #664d03; font-size: 10pt; font-weight: bold; padding: 2px 6px; }
+            QPushButton#btn_close:hover { background-color: rgba(0, 0, 0, 15); }
+        """
+
+    def _clean_style(self) -> str:
+        if self._is_dark():
+            return """
+                QFrame { background-color: #143620; border-bottom: 1px solid #245c38; padding: 4px 12px; }
+                QLabel { color: #b7ebc6; font-size: 9pt; }
+                QPushButton#btn_close { background: transparent; border: 1px solid transparent; border-radius: 4px; color: #b7ebc6; font-size: 10pt; font-weight: bold; padding: 2px 6px; }
+            """
+        return """
+            QFrame { background-color: #d4edda; border-bottom: 1px solid #c3e6cb; padding: 4px 12px; }
+            QLabel { color: #155724; font-size: 9pt; }
+            QPushButton#btn_close { background: transparent; border: 1px solid transparent; border-radius: 4px; color: #155724; font-size: 10pt; font-weight: bold; padding: 2px 6px; }
+        """
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setStyleSheet(self._WARN_STYLE)
+        self.setStyleSheet(self._warn_style())
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(8, 4, 8, 4)
         layout.setSpacing(10)
 
-        self.icon_lbl = QLabel("🛡️")
-        self.icon_lbl.setStyleSheet("font-size: 12pt;")
+        self.icon_lbl = QLabel("Aviso")
+        self.icon_lbl.setStyleSheet("font-weight: 700; font-size: 9pt;")
         layout.addWidget(self.icon_lbl)
 
         self.msg_lbl = QLabel("")
@@ -455,14 +448,16 @@ class SecurityBanner(QFrame):
         self.msg_lbl.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         layout.addWidget(self.msg_lbl)
 
-        self.btn_sanitize = QPushButton("Desactivar y Limpiar Scripts")
+        self.btn_sanitize = QPushButton("Desactivar y limpiar scripts")
         self.btn_sanitize.setObjectName("btn_sanitize")
         self.btn_sanitize.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_sanitize.clicked.connect(self.sanitizeRequested.emit)
         layout.addWidget(self.btn_sanitize)
 
-        btn_close = QPushButton("✕")
+        btn_close = QPushButton("×")
         btn_close.setObjectName("btn_close")
+        btn_close.setAccessibleName("Cerrar aviso de seguridad")
+        btn_close.setToolTip("Ocultar aviso de seguridad")
         btn_close.setCursor(QCursor(Qt.PointingHandCursor))
         btn_close.clicked.connect(self.hide)
         layout.addWidget(btn_close)
@@ -475,19 +470,19 @@ class SecurityBanner(QFrame):
             self.hide()
             return
         # N03/H44: restaurar siempre estilo de advertencia, icono, botón y escapar entradas no confiables
-        self.setStyleSheet(self._WARN_STYLE)
-        self.icon_lbl.setText("🛡️")
+        self.setStyleSheet(self._warn_style())
+        self.icon_lbl.setText("Aviso")
         self.btn_sanitize.show()
-        escaped_summary = " • ".join(html.escape(_visible_literal(str(d))) for d in details)
+        escaped_summary = " · ".join(html.escape(_visible_literal(str(d))) for d in details)
         self.msg_lbl.setText(
-            f"<b>Aviso de seguridad:</b> {escaped_summary}. "
+            f"<b>Seguridad:</b> {escaped_summary}. "
             "<i>(No se ejecutan scripts dentro del visor)</i>"
         )
         self.show()
 
     def show_cleaned(self):
-        self.setStyleSheet(self._CLEAN_STYLE)
-        self.icon_lbl.setText("✓")
+        self.setStyleSheet(self._clean_style())
+        self.icon_lbl.setText("Listo")
         self.msg_lbl.setText("<b>Documento sanitizado con éxito:</b> Los scripts y acciones automáticas detectados fueron removidos.")
         self.btn_sanitize.hide()
         self.show()
@@ -503,6 +498,7 @@ class SafeLinkDialog(QDialog):
         self.url = url
         self.safety = check_url_safety(url, text)
         self.warning_labels: list[QLabel] = []
+        dark = self.palette().color(QPalette.Window).lightness() < 128
 
         layout = QVBoxLayout(self)
         layout.setSpacing(14)
@@ -517,15 +513,15 @@ class SafeLinkDialog(QDialog):
         url_frame = QFrame()
         url_frame.setStyleSheet("""
             QFrame {
-                background-color: #f1f3f4;
-                border: 1px solid #dadce0;
+                background-color: palette(base);
+                border: 1px solid palette(mid);
                 border-radius: 6px;
                 padding: 8px 12px;
             }
             QLabel {
                 font-family: Consolas, monospace;
                 font-size: 9.5pt;
-                color: #1a73e8;
+                color: palette(link);
             }
         """)
         uf_layout = QVBoxLayout(url_frame)
@@ -539,33 +535,36 @@ class SafeLinkDialog(QDialog):
 
         # Advertencias si no es seguro o nota de alcance heurístico (H43, H44)
         if not self.safety["is_safe"]:
+            warn_bg = "#3e1717" if dark else "#fde8e8"
+            warn_bd = "#7f2d2d" if dark else "#f8b4b4"
+            warn_fg = "#f8b4b4" if dark else "#9b1c1c"
             warn_frame = QFrame()
-            warn_frame.setStyleSheet("""
-                QFrame {
-                    background-color: #fde8e8;
-                    border: 1px solid #f8b4b4;
+            warn_frame.setStyleSheet(f"""
+                QFrame {{
+                    background-color: {warn_bg};
+                    border: 1px solid {warn_bd};
                     border-radius: 6px;
                     padding: 8px;
-                }
-                QLabel {
-                    color: #9b1c1c;
+                }}
+                QLabel {{
+                    color: {warn_fg};
                     font-size: 9pt;
-                }
+                }}
             """)
             wf_layout = QVBoxLayout(warn_frame)
             wf_layout.setContentsMargins(4, 4, 4, 4)
             for w in self.safety["warnings"]:
-                w_lbl = QLabel(f"⚠️ {_visible_literal(w)}")
+                w_lbl = QLabel(f"Advertencia: {_visible_literal(w)}")
                 w_lbl.setTextFormat(Qt.PlainText)
                 w_lbl.setWordWrap(True)
                 wf_layout.addWidget(w_lbl)
                 self.warning_labels.append(w_lbl)
             layout.addWidget(warn_frame)
         else:
-            note_lbl = QLabel("ℹ️ Sin señales sospechosas locales. Verificá que reconozcas el dominio antes de abrir.")
+            note_lbl = QLabel("Sin señales sospechosas locales. Verificá que reconozcas el dominio antes de abrir.")
             note_lbl.setTextFormat(Qt.PlainText)
             note_lbl.setWordWrap(True)
-            note_lbl.setStyleSheet("color: #5f6368; font-size: 8.5pt;")
+            note_lbl.setStyleSheet(f"color: {muted_text(self)}; font-size: 8.5pt;")
             layout.addWidget(note_lbl)
 
         # Botones
@@ -587,11 +586,11 @@ class SafeLinkDialog(QDialog):
         self.btn_open.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_open.setEnabled(bool(self.safety["can_open"]))
         if not self.safety["can_open"]:
-            self.btn_open.setStyleSheet("background-color: #9e9e9e; color: #f5f5f5; padding: 6px 14px;")
+            self.btn_open.setStyleSheet("padding: 6px 14px;")
         elif not self.safety["is_safe"]:
-            self.btn_open.setStyleSheet("background-color: #d32f2f; color: white; font-weight: bold; padding: 6px 14px;")
+            self.btn_open.setStyleSheet("background-color: #c62828; color: #ffffff; border: 1px solid #c62828; border-radius: 4px; font-weight: bold; padding: 6px 14px;")
         else:
-            self.btn_open.setStyleSheet("background-color: #1a73e8; color: white; font-weight: bold; padding: 6px 14px;")
+            self.btn_open.setStyleSheet("background-color: palette(highlight); color: palette(highlighted-text); border: 1px solid palette(highlight); border-radius: 4px; font-weight: bold; padding: 6px 14px;")
         self.btn_open.clicked.connect(self._open_url)
         btn_layout.addWidget(self.btn_open)
 

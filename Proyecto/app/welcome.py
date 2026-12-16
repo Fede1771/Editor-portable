@@ -145,7 +145,7 @@ class WelcomeWidget(QWidget):
         title_lbl.setFont(title_font)
         title_lbl.setAlignment(Qt.AlignCenter)
 
-        sub_lbl = QLabel("Visualizador y editor ligero de documentos PDF")
+        sub_lbl = QLabel("Abrí, editá y combiná archivos PDF en tu equipo.")
         sub_font = QFont()
         sub_font.setPointSize(10)
         sub_lbl.setFont(sub_font)
@@ -172,7 +172,7 @@ class WelcomeWidget(QWidget):
         drop_layout.setSpacing(18)
         drop_layout.setContentsMargins(24, 24, 24, 24)
 
-        drop_msg = QLabel("Arrastrá tus archivos PDF aquí\no elegí una opción para empezar.")
+        drop_msg = QLabel("Arrastrá archivos PDF aquí o abrí uno desde tu equipo.")
         drop_msg.setAlignment(Qt.AlignCenter)
         drop_layout.addWidget(drop_msg)
 
@@ -216,7 +216,12 @@ class WelcomeWidget(QWidget):
 
         recents_header.addStretch()
         btn_clear = QPushButton("Limpiar historial")
-        btn_clear.setStyleSheet(f"border: none; color: {muted_text(self)}; font-size: 9pt; padding: 4px;")
+        btn_clear.setAccessibleName("Limpiar historial de documentos recientes")
+        btn_clear.setStyleSheet(
+            f"QPushButton {{ border: 1px solid transparent; border-radius: 4px; color: {muted_text(self)}; font-size: 9pt; padding: 4px 8px; background: transparent; }}"
+            "QPushButton:hover { background: palette(midlight); color: palette(window-text); }"
+            "QPushButton:focus { border: 1px solid palette(highlight); color: palette(window-text); }"
+        )
         btn_clear.setCursor(QCursor(Qt.PointingHandCursor))
         btn_clear.clicked.connect(self._on_clear_recents)
         recents_header.addWidget(btn_clear)
@@ -224,8 +229,17 @@ class WelcomeWidget(QWidget):
         self.recents_layout.addLayout(recents_header)
 
         self.recents_list = QListWidget()
-        self.recents_list.setSelectionMode(QListWidget.NoSelection)
+        self.recents_list.setAccessibleName("Documentos recientes")
+        self.recents_list.setSelectionMode(QListWidget.SingleSelection)
         self.recents_list.setMaximumHeight(200)
+        self.recents_list.setStyleSheet(
+            "QListWidget { border: 1px solid palette(mid); border-radius: 6px; background: palette(base); }"
+            "QListWidget:focus { border: 1px solid palette(highlight); }"
+            "QListWidget::item:hover { background: palette(alternate-base); }"
+            "QListWidget::item:selected { background: palette(midlight); color: palette(text); }"
+        )
+        self.recents_list.itemActivated.connect(self._on_recent_item)
+        self.recents_list.itemClicked.connect(self._on_recent_item)
         self.recents_layout.addWidget(self.recents_list)
 
         card_layout.addWidget(self.recents_box)
@@ -243,11 +257,17 @@ class WelcomeWidget(QWidget):
         self.recents_box.show()
         for path in recents:
             item = QListWidgetItem()
+            item.setData(Qt.UserRole, path)
             widget = RecentFileItem(path)
             widget.openRequested.connect(self.openRecentRequested.emit)
             item.setSizeHint(QSize(0, 48))
             self.recents_list.addItem(item)
             self.recents_list.setItemWidget(item, widget)
+
+    def _on_recent_item(self, item: QListWidgetItem):
+        path = item.data(Qt.UserRole)
+        if path:
+            self.openRecentRequested.emit(path)
 
     def _on_clear_recents(self):
         clear_recent_files()

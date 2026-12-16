@@ -6,7 +6,7 @@
 [![Versión publicada](https://img.shields.io/badge/Versi%C3%B3n-2.1.7-blue)](https://github.com/Fede1771/Editor-portable/releases/latest)
 [![Procesamiento local](https://img.shields.io/badge/Procesamiento-Local-success)](#-privacidad-y-almacenamiento)
 [![Sin Administrador](https://img.shields.io/badge/Permisos-Sin%20Admin-brightgreen)](#-requisitos-del-usuario-final)
-[![Pruebas](https://img.shields.io/badge/Pruebas-252%20passed-success)](Proyecto/tests)
+[![Pruebas](https://img.shields.io/badge/Pruebas-257%20passed-success)](Proyecto/tests)
 
 > **Editor de PDF de escritorio para Windows, con procesamiento 100% local y distribución portable.**
 >
@@ -23,6 +23,8 @@ Consultá la [licencia](LICENSE) y los [avisos de dependencias](THIRD_PARTY_NOTI
 - Nuevo icono de hoja y lápiz coral sobre tinta azul, distinguible del Visor PDF.
 - Original SVG editable e ICO multirresolución para escritorio y barra de tareas.
 - **Edición de tablas más fluida y estable:** composición vectorial plana de Form XObjects (profundidad 1) que evita el cuelgue al insertar múltiples columnas seguidas, fusión de regiones contiguas, deduplicación de bordes y caché de detección tras editar.
+- **Filas y columnas robustas en tablas reales:** soporte para encabezados con relleno sin trazo y bordes finos rellenos (HTML a PDF), detección de fondos blancos de página, inserción de fila de datos bajo encabezados combinados, borde completo al insertar arriba/abajo, orden de dibujo en columnas (rellenos antes que bordes), distinción entre borde exterior y divisores interiores, tolerancia de coordenadas y confirmación para ampliar la altura de página cuando falta espacio al pie.
+- **Refinamiento de interfaz nativa y accesibilidad (`unslop-anything`):** lista de recientes navegable por teclado, menús contextuales y alertas de seguridad adaptados a modo claro y oscuro, anillos de foco consistentes, colores de selección alineados con la paleta activa del sistema y limpieza de emojis decorativos.
 
 [Notas de la versión 2.1.7](docs/releases/2.1.7.md).
 
@@ -144,7 +146,7 @@ Para maximizar el espacio útil de visualización del documento, la interfaz pre
 
 ## 📊 Guía específica de edición de tablas
 
-El editor incluye un **motor de edición vectorial de tablas** (`app/table_edit.py`) diseñado para modificar la estructura de grillas existentes sin convertir la página en una imagen rasterizada ni alterar la identidad del objeto `Page`. Utiliza **composición vectorial plana (profundidad 1)** y fusión de regiones contiguas, lo que mantiene un rendimiento lineal incluso tras múltiples inserciones consecutivas de columnas o filas.
+El editor incluye un **motor de edición vectorial de tablas** (`app/table_edit.py`) diseñado para modificar la estructura de grillas existentes sin convertir la página en una imagen rasterizada ni alterar la identidad del objeto `Page`. Utiliza **composición vectorial plana (profundidad 1)** y fusión de regiones contiguas, lo que mantiene un rendimiento lineal incluso tras múltiples inserciones consecutivas de columnas o filas. Detecta encabezados coloreados sin trazo y bordes finos rellenos (típicos de HTML a PDF), inserta filas de datos normales debajo de encabezados combinados, preserva bordes exteriores frente a divisores interiores y solicita confirmación para ampliar la altura de la página cuando falta espacio al pie.
 
 ### Flujo de trabajo paso a paso:
 
@@ -325,7 +327,7 @@ Las versiones corresponden al [entorno fijado en el lock](Proyecto/requirements/
 | **PyInstaller 6.22.3** | Empaqueta Python, módulos, DLL y recursos en una distribución `onedir` con ejecutable y carpeta `_internal/`. | Permite distribuir la aplicación a cualquier equipo Windows sin necesidad de tener Python instalado ni privilegios de administrador. |
 | **Tcl/Tk del splash de PyInstaller** | Presenta la imagen de inicio configurada en el archivo `.spec`, antes de que se muestre la ventana Qt. | Brinda respuesta visual inmediata durante la carga inicial del motor en equipos estándar. |
 | **PDF, HTML y CSS** | PDF es el formato de trabajo principal. MuPDF Story permite maquetar fragmentos HTML y CSS cuando se requiere renderizado tipográfico. | Estándares documentales universales para maquetación y lectura. |
-| **pytest 9.1.1** | Ejecuta 252 pruebas automatizadas de edición, guardado, seguridad, procesos, interfaz, centrado de miniaturas, múltiples inserciones de columnas y ediciones combinadas de tablas, además de blindaje geométrico; utiliza documentos sintéticos y preferencias aisladas. | Garantiza la integridad del código y previene regresiones en cada versión. |
+| **pytest 9.2.0** | Ejecuta 257 pruebas automatizadas de edición, guardado, seguridad, procesos, interfaz, accesibilidad, centrado de miniaturas, tablas complejas (encabezados sin trazo, múltiples inserciones de columnas y filas) y blindaje geométrico; utiliza documentos sintéticos y preferencias aisladas. | Garantiza la integridad del código y previene regresiones en cada versión. |
 | **Git y GitHub Releases** | Versionan el código y distribuyen el ZIP portable y las notas de cada publicación. | Separan el control de versiones de código fuente de los binarios distribuidos. |
 | **Markdown y Mermaid** | Presentan la guía de uso, tablas técnicas y diagramas de arquitectura en el repositorio. | Documentación interactiva y legible directamente en la plataforma de alojamiento. |
 

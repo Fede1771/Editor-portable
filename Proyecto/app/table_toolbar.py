@@ -19,10 +19,12 @@ class TableToolbar(QFrame):
         self.setAutoFillBackground(True)
         self.setStyleSheet("""
             QFrame#TableToolbar { background: palette(window); border: 1px solid palette(mid); border-radius: 7px; }
-            QToolButton, QPushButton { padding: 6px 9px; border-radius: 4px; }
+            QToolButton, QPushButton { padding: 6px 9px; border: 1px solid transparent; border-radius: 4px; }
             QToolButton:hover, QPushButton:hover { background: palette(midlight); }
+            QToolButton:focus, QPushButton:focus { border: 1px solid palette(highlight); }
             QToolButton::menu-button { background: transparent; border: none; width: 14px; }
-            QDoubleSpinBox { padding: 4px; min-height: 22px; }
+            QDoubleSpinBox { padding: 4px; min-height: 22px; border: 1px solid palette(mid); border-radius: 4px; }
+            QDoubleSpinBox:focus { border: 1px solid palette(highlight); }
         """)
         self.layout_grid = QGridLayout(self)
         self.layout_grid.setContentsMargins(10, 7, 10, 8)
@@ -108,8 +110,9 @@ class TableToolbar(QFrame):
         preview = row["preview"].replace("\n", " ").split(" | ")[0]
         if len(preview) > 34:
             preview = preview[:33] + "…"
-        self.label.setText(f"Tabla {table['index'] + 1} · Fila {row['row_index'] + 1} · Columna {column_index + 1} · {preview}")
-        self.label.setToolTip("Estilo original · Se conserva el tamaño de página")
+        suffix = f" ({preview})" if preview else ""
+        self.label.setText(f"Tabla {table['index'] + 1}, fila {row['row_index'] + 1}, columna {column_index + 1}{suffix}")
+        self.label.setToolTip("Estilo original; conserva el tamaño de página cuando hay espacio")
         self.delete_row_action.setEnabled(table["row_count"] > 1)
         self.delete_column_action.setEnabled(table["col_count"] > 1)
         self.delete_row_action.setText(f"Eliminar fila {row['row_index'] + 1}")

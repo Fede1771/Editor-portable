@@ -1,8 +1,7 @@
 """Pastilla flotante de acciones rápidas al seleccionar texto (Copiar, Resaltar, Tachar)."""
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCursor
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QGraphicsDropShadowEffect
-from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QFrame, QPushButton
 from .tools_panel import FlowLayout
 
 
@@ -20,6 +19,7 @@ class TextSelectionPopup(QFrame):
         self.setWindowFlags(Qt.SubWindow | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self.setObjectName("TextSelectionPopup")
+        self.setAccessibleName("Acciones sobre texto seleccionado")
         self.setStyleSheet("""
             QFrame#TextSelectionPopup {
                 background-color: palette(window);
@@ -28,7 +28,7 @@ class TextSelectionPopup(QFrame):
             }
             QPushButton {
                 background: transparent;
-                border: none;
+                border: 1px solid transparent;
                 border-radius: 4px;
                 color: palette(window-text);
                 padding: 7px 10px;
@@ -38,43 +38,46 @@ class TextSelectionPopup(QFrame):
             QPushButton:hover {
                 background-color: palette(midlight);
             }
+            QPushButton:focus {
+                border: 1px solid palette(highlight);
+            }
             QPushButton:pressed {
                 background-color: palette(highlight);
                 color: palette(highlighted-text);
             }
         """)
 
-        # Sombra sutil
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(10)
-        shadow.setColor(QColor(0, 0, 0, 50))
-        shadow.setOffset(0, 2)
-        self.setGraphicsEffect(shadow)
-
         layout = FlowLayout(self, margin=4, spacing=2)
 
-        self.btn_copy = QPushButton("📋 Copiar")
+        self.btn_copy = QPushButton("Copiar")
+        self.btn_copy.setAccessibleName("Copiar texto")
         self.btn_copy.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_copy.setToolTip("Copiar texto al portapapeles (Ctrl+C)")
         self.btn_copy.clicked.connect(self._on_copy)
 
-        self.btn_hl = QPushButton("🖍 Resaltar")
+        self.btn_hl = QPushButton("Resaltar")
+        self.btn_hl.setAccessibleName("Resaltar texto")
         self.btn_hl.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_hl.setToolTip("Resaltar texto en amarillo")
         self.btn_hl.clicked.connect(self._on_highlight)
 
-        self.btn_so = QPushButton("̶S̶ Tachar")
+        self.btn_so = QPushButton("Tachar")
+        self.btn_so.setAccessibleName("Tachar texto")
         self.btn_so.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_so.setToolTip("Tachar texto en rojo")
         self.btn_so.clicked.connect(self._on_strikeout)
 
         layout.addWidget(self.btn_copy)
         self.btn_edit = QPushButton("Editar texto")
+        self.btn_edit.setAccessibleName("Editar texto")
+        self.btn_edit.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_edit.setToolTip("Editar el texto seleccionado")
         self.btn_edit.clicked.connect(lambda: (self.hide(), self.editRequested.emit()))
         layout.addWidget(self.btn_edit)
         layout.addWidget(self.btn_hl)
         self.btn_ul = QPushButton("Subrayar")
+        self.btn_ul.setAccessibleName("Subrayar texto")
+        self.btn_ul.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_ul.setToolTip("Subrayar la selección (Shift+U)")
         self.btn_ul.clicked.connect(lambda: (self.hide(), self.underlineRequested.emit()))
         layout.addWidget(self.btn_ul)

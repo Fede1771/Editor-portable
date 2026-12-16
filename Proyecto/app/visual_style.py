@@ -27,10 +27,11 @@ def apply_editor_style(window):
         QTabBar::tab:selected {{ background: palette(base); border-bottom-color: {tint}; }}
         QTabBar::tab:hover:!selected {{ background: palette(alternate-base); }}
         QTabBar::tab:focus {{ border-bottom-color: {tint}; }}
-        QMenu {{ padding: 5px; border: 1px solid palette(mid); }}
-        QMenu::item {{ padding: 7px 28px 7px 12px; border-radius: 4px; }}
+        QMenu {{ padding: 5px; border: 1px solid palette(mid); border-radius: 6px; background: palette(window); color: palette(window-text); }}
+        QMenu::item {{ padding: 7px 28px 7px 12px; border-radius: 4px; color: palette(window-text); }}
         QMenu::item:selected {{ background: {soft}; color: palette(text); }}
         QMenu::separator {{ height: 1px; background: palette(mid); margin: 5px 8px; }}
+        QPushButton:focus, QToolButton:focus, QListWidget:focus {{ outline: none; border: 1px solid palette(highlight); }}
         QPushButton#WelcomeOpen {{ background: palette(highlight); color: palette(highlighted-text);
             border: 1px solid palette(highlight); border-radius: 6px; padding: 6px 14px; font-weight: 600; }}
         QPushButton#WelcomeCombine {{ background: palette(button); color: palette(button-text);

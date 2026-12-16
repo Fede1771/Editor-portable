@@ -14,7 +14,7 @@ PROFILE_CUSTOM = "custom"
 
 PROFILES = {
     PROFILE_EMAIL: {
-        "name": "📧 Envío por Correo / Póliza Ligera (Objetivo < 5 MB)",
+        "name": "Envío por Correo / Póliza Ligera (Objetivo < 5 MB)",
         "desc": "Compresión alta y reducción de fotos a 130 DPI (objetivo < 5 MB según contenido). Ideal para enviar pólizas por email.",
         "quality": 65,
         "max_dpi": 130,
@@ -22,7 +22,7 @@ PROFILES = {
         "max_dim": 1300,
     },
     PROFILE_STANDARD: {
-        "name": "📂 Archivo Digital Corporativo (Equilibrado)",
+        "name": "Archivo Digital Corporativo (Equilibrado)",
         "desc": "Equilibrio óptimo entre nitidez visual en pantalla y peso reducido (180 DPI, calidad 80%).",
         "quality": 80,
         "max_dpi": 180,
@@ -30,7 +30,7 @@ PROFILES = {
         "max_dim": 1800,
     },
     PROFILE_HIGH: {
-        "name": "⚖️ Legajo Pericial / Siniestros (Máxima Nitidez)",
+        "name": "Legajo Pericial / Siniestros (Máxima Nitidez)",
         "desc": "Preserva al máximo la fidelidad de fotos de daños, firmas y sellos periciales (300 DPI, calidad 92%).",
         "quality": 92,
         "max_dpi": 300,

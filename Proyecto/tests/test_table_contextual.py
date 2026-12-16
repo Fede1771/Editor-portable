@@ -389,3 +389,255 @@ def test_mixed_repeated_table_edits_and_text_edit_preserve_structure(table_doc):
     txt = table_doc[0].get_text()
     for word in ("Curso", "Extra", "Notas al pie"):
         assert txt.count(word) == 1
+
+
+def _has_border_pixel(page, x, y, *, dx=1.0, dy=1.0):
+    pix = page.get_pixmap(matrix=fitz.Matrix(3, 3), clip=fitz.Rect(x - dx, y - dy, x + dx, y + dy), alpha=False)
+    for py in range(pix.height):
+        for px_ in range(pix.width):
+            if min(pix.pixel(px_, py)) < 245:
+                return True
+    return False
+
+
+def _build_certificado_replica(*, unstroked_header=False, white_bg=False, filled_borders=False):
+    doc = fitz.open()
+    p = doc.new_page(width=595, height=842)
+    purple = (0.49, 0.36, 0.60)
+    grid = (0.83, 0.80, 0.85)
+    navy = (0.12, 0.22, 0.42)
+    if white_bg:
+        p.draw_rect(p.rect, color=None, fill=(1, 1, 1))
+    p.insert_text((170, 170), "Certificado del curso", fontsize=22, color=purple)
+
+    xs1 = [36, 122, 297, 380, 558]
+    ys1 = [228, 264, 285, 318, 351, 384]
+    p.draw_rect((xs1[0], ys1[0], xs1[-1], ys1[1]), color=(None if unstroked_header else purple), fill=purple, width=0.5)
+    p.insert_text((215, 250), "Persona en capacitacion", fontsize=12, color=(1, 1, 1))
+    if filled_borders:
+        bw = 0.75
+        for y in ys1[1:]:
+            p.draw_rect((xs1[0], y - bw / 2, xs1[-1], y + bw / 2), color=None, fill=grid)
+        for x in xs1:
+            p.draw_rect((x - bw / 2, ys1[1], x + bw / 2, ys1[-1]), color=None, fill=grid)
+    else:
+        for r in range(1, 5):
+            for c in range(4):
+                p.draw_rect((xs1[c], ys1[r], xs1[c + 1], ys1[r + 1]), color=grid, width=0.5)
+    p.insert_text((42, 278), "Apellido", fontsize=10, color=purple)
+    p.insert_text((128, 278), "Burgos", fontsize=10, color=navy)
+    p.insert_text((303, 278), "Nombre", fontsize=10, color=purple)
+    p.insert_text((386, 278), "Federico Agustin", fontsize=10, color=navy)
+    p.insert_text((42, 298), "Fecha de", fontsize=10, color=purple)
+    p.insert_text((42, 313), "nacimiento", fontsize=10, color=purple)
+
+    xs2 = [36, 178, 558]
+    ys2 = [411, 447, 468, 489, 510]
+    p.draw_rect((xs2[0], ys2[0], xs2[-1], ys2[1]), color=(None if unstroked_header else purple), fill=purple, width=0.5)
+    p.insert_text((275, 433), "Curso", fontsize=12, color=(1, 1, 1))
+    for r in range(1, 4):
+        for c in range(2):
+            p.draw_rect((xs2[c], ys2[r], xs2[c + 1], ys2[r + 1]), color=grid, width=0.5)
+    p.insert_text((42, 462), "Nombre del curso", fontsize=10, color=purple)
+    p.insert_text((184, 462), "ADQUIRIR LOS HABITOS ADECUADOS EN MATERIA DE RGPD", fontsize=10, color=navy)
+
+    xs3 = [36, 178, 558]
+    ys3 = [533, 569, 590, 611, 632, 653]
+    p.draw_rect((xs3[0], ys3[0], xs3[-1], ys3[1]), color=(None if unstroked_header else purple), fill=purple, width=0.5)
+    p.insert_text((260, 555), "Resultados", fontsize=12, color=(1, 1, 1))
+    for r in range(1, 5):
+        for c in range(2):
+            p.draw_rect((xs3[c], ys3[r], xs3[c + 1], ys3[r + 1]), color=grid, width=0.5)
+    p.insert_text((42, 584), "Tiempo invertido", fontsize=10, color=purple)
+    p.insert_text((184, 584), "16,3 minuto(s)", fontsize=10, color=navy)
+
+    xs4 = [36, 297, 558]
+    ys4 = [686, 722, 785]
+    for c in range(2):
+        p.draw_rect((xs4[c], ys4[0], xs4[c + 1], ys4[1]), color=navy, fill=purple, width=0.8)
+        p.draw_rect((xs4[c], ys4[1], xs4[c + 1], ys4[2]), color=navy, width=0.8)
+    p.insert_text((44, 708), "Firma de la persona en capacitacion", fontsize=11, color=(1, 1, 1))
+    p.insert_text((325, 708), "Firma y sello de la compania", fontsize=11, color=(1, 1, 1))
+    return doc
+
+
+def test_certificado_structure_rows_and_columns():
+    doc = _build_certificado_replica()
+    tabs = ops.detect_tables_on_page(doc[0])
+    assert len(tabs) == 4
+
+    # 1. Insertar fila debajo del encabezado morado (fila 0) crea fila blanca con 4 columnas
+    table_edit.edit_row(doc, 0, tabs[0], 0, insert="below")
+    t0 = ops.detect_tables_on_page(doc[0])[0]
+    assert t0["row_count"] == 6
+    assert sum(c is not None for c in t0["rows"][1]["cells"]) == 4
+    assert _pixel(doc[0], 200, (t0["rows"][1]["bbox"][1] + t0["rows"][1]["bbox"][3]) / 2) == (255, 255, 255)
+
+    # 2. Insertar fila arriba de fila con texto de 2 líneas ("Fecha de nacimiento") conserva bordes arriba/abajo
+    table_edit.edit_row(doc, 0, t0, 3, insert="above", height=22)
+    t0 = ops.detect_tables_on_page(doc[0])[0]
+    assert t0["row_count"] == 7
+    r_ins = t0["rows"][3]["bbox"]
+    assert _has_border_pixel(doc[0], 200, r_ins[1])
+    assert _has_border_pixel(doc[0], 200, r_ins[3])
+    assert doc[0].get_text().count("nacimiento") == 1
+
+    # 3. Tabla asimétrica (Curso, 2 cols: 142pt y 380pt): insertar junto a col 1 no aplasta excesivamente col 0
+    t1 = ops.detect_tables_on_page(doc[0])[1]
+    orig_col0_w = t1["column_xs"][1] - t1["column_xs"][0]
+    table_edit.insert_column(doc, 0, t1, 1, before=False)
+    t1a = ops.detect_tables_on_page(doc[0])[1]
+    assert t1a["col_count"] == 3
+    new_col0_w = t1a["column_xs"][1] - t1a["column_xs"][0]
+    assert new_col0_w > orig_col0_w * 0.72
+    new_col_mid = (t1a["column_xs"][2] + t1a["column_xs"][3]) / 2
+    for row in t1a["rows"]:
+        assert _has_border_pixel(doc[0], new_col_mid, row["bbox"][1])
+        assert _has_border_pixel(doc[0], new_col_mid, row["bbox"][3])
+
+    # 4. Ediciones mixtas + guardar/reabrir conservan todo el texto y las 4 tablas
+    t3 = ops.detect_tables_on_page(doc[0])[3]
+    table_edit.insert_column(doc, 0, t3, 0, before=False)
+    with fitz.open(stream=doc.tobytes(garbage=3, deflate=True), filetype="pdf") as reopened:
+        final_tabs = ops.detect_tables_on_page(reopened[0])
+        assert [(t["row_count"], t["col_count"]) for t in final_tabs] == [(7, 4), (4, 3), (5, 2), (2, 3)]
+        txt = reopened[0].get_text()
+        for phrase in ("Certificado del curso", "Burgos", "Federico Agustin", "ADQUIRIR", "16,3 minuto(s)", "Firma y sello"):
+            assert txt.count(phrase) == 1
+    doc.close()
+
+
+def test_unstroked_header_and_filled_borders_and_page_background():
+    doc = _build_certificado_replica(unstroked_header=True, white_bg=True, filled_borders=True)
+    tabs = ops.detect_tables_on_page(doc[0])
+    assert len(tabs) == 4
+    assert tabs[0]["row_count"] == 5 and tabs[0]["col_count"] == 4
+
+    # Insertar columna en tabla 0 con encabezado sin trazo no debe dejar franja blanca en el morado
+    table_edit.insert_column(doc, 0, tabs[0], 0, before=False)
+    t0 = ops.detect_tables_on_page(doc[0])[0]
+    assert t0["col_count"] == 5
+    new_x = (t0["column_xs"][1] + t0["column_xs"][2]) / 2
+    hdr_bottom = t0["rows"][0]["bbox"][3]
+    px_near_seam = _pixel(doc[0], new_x, hdr_bottom - 1.2)
+    assert px_near_seam[0] < 160 and px_near_seam[2] > 120
+
+    # Fondo blanco completo no bloquea edit_row ni delete_row tras insert_column
+    table_edit.edit_row(doc, 0, t0, 1, insert="below", height=22)
+    t0 = ops.detect_tables_on_page(doc[0])[0]
+    assert t0["row_count"] == 6
+    table_edit.delete_row(doc, 0, t0, 2)
+    t0 = ops.detect_tables_on_page(doc[0])[0]
+    assert t0["row_count"] == 5
+    doc.close()
+
+
+def test_column_insert_outer_vs_inner_borders_and_jitter():
+    doc = fitz.open()
+    p = doc.new_page(width=500, height=400)
+    dark = (0.08, 0.12, 0.28)
+    light = (0.82, 0.82, 0.86)
+    xs = [50.0, 180.0, 310.0, 450.0]
+    ys = [60.0, 110.0, 160.0, 210.0]
+    p.draw_rect((xs[0], ys[0], xs[-1], ys[-1]), color=dark, width=2.0)
+    for y in ys[1:-1]:
+        p.draw_line((xs[0], y), (xs[-1], y), color=light, width=0.5)
+    for x in xs[1:-1]:
+        p.draw_line((x, ys[0]), (x, ys[-1]), color=light, width=0.5)
+    # Jitter de 0.4 pt en celda de fila 1
+    p.draw_line((xs[1] + 0.4, ys[1]), (xs[1] + 0.4, ys[2]), color=light, width=0.5)
+    p.insert_text((60, 90), "A1")
+    p.insert_text((190, 90), "B1")
+    p.insert_text((320, 90), "C1")
+
+    t = ops.detect_tables_on_page(p)[0]
+    # Insertar antes de la primera columna: el nuevo divisor interior debe usar el estilo gris claro, no el borde exterior oscuro
+    table_edit.insert_column(doc, 0, t, 0, before=True)
+    ta = ops.detect_tables_on_page(doc[0])[0]
+    assert ta["col_count"] == 4
+    inner_div_x = ta["column_xs"][1]
+    pix = doc[0].get_pixmap(matrix=fitz.Matrix(3, 3), clip=fitz.Rect(inner_div_x - 1, 130, inner_div_x + 1, 140), alpha=False)
+    min_channel = min(min(pix.pixel(px_, py)) for py in range(pix.height) for px_ in range(pix.width))
+    assert min_channel > 160  # divisor interior claro, sin línea gruesa oscura
+    doc.close()
+
+
+def test_table_row_insufficient_space_prompts_expand_page(qapp, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    from app.main_window import MainWindow
+    from app.viewer import TOOL_TABLE
+
+    doc = fitz.open()
+    p = doc.new_page(width=500, height=300)
+    p.draw_rect((50, 180, 450, 285), color=(0.5, 0.5, 0.5), width=0.5)
+    p.draw_line((50, 230), (450, 230), color=(0.5, 0.5, 0.5), width=0.5)
+    p.draw_line((250, 180), (250, 285), color=(0.5, 0.5, 0.5), width=0.5)
+    p.insert_text((60, 210), "Fila 1")
+    p.insert_text((60, 260), "Fila 2")
+
+    prompts = []
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: (prompts.append(a[1]), QMessageBox.Yes)[1]))
+
+    window = MainWindow()
+    window._add_tab("", doc)
+    window._set_active_tool(TOOL_TABLE)
+    tab = window.current_tab()
+    tab.view.select_table_cell(0, 0, 1, 0)
+    tab.view._table_action("row_below")
+
+    assert len(prompts) == 1
+    assert tab.doc[0].rect.height > 300
+    assert _table(tab.doc)["row_count"] == 3
+    tab.undo()
+    assert tab.doc[0].rect.height == pytest.approx(300)
+    assert _table(tab.doc)["row_count"] == 2
+    tab.close_document()
+    window.deleteLater()
+
+
+def test_unslop_ui_accessibility_and_no_slop_regressions(qapp, tmp_path):
+    import pathlib
+    from PySide6.QtWidgets import QLabel, QListWidget, QListWidgetItem
+    from app.main_window import MainWindow
+    from app.selection_popup import TextSelectionPopup
+    from app.welcome import WelcomeWidget
+    from app.dialogs import TextEditDialog
+
+    sample = tmp_path / "sample.pdf"
+    with fitz.open() as d:
+        d.new_page()
+        d.save(sample)
+
+    # 1. WelcomeWidget: selección por teclado e itemActivated
+    welcome = WelcomeWidget()
+    opened = []
+    welcome.openRecentRequested.connect(opened.append)
+    welcome.recents_list.clear()
+    item = QListWidgetItem("sample.pdf")
+    item.setData(Qt.UserRole, str(sample))
+    welcome.recents_list.addItem(item)
+    assert welcome.recents_list.selectionMode() == QListWidget.SingleSelection
+    welcome.recents_list.itemActivated.emit(item)
+    assert opened == [str(sample)]
+    welcome.deleteLater()
+
+    # 2. Sin emoji chispa ni emojis decorativos en acciones, popup ni diálogo de texto
+    popup = TextSelectionPopup()
+    assert "📋" not in popup.btn_copy.text() and "🖍" not in popup.btn_hl.text()
+    popup.deleteLater()
+
+    dlg = TextEditDialog("Hola", is_editing=True)
+    labels_txt = " ".join(lbl.text() for lbl in dlg.findChildren(QLabel))
+    assert "✨" not in labels_txt
+    dlg.deleteLater()
+
+    win = MainWindow()
+    for act in (win.a_find, win.a_tool_select, win.a_tool_highlight, win.a_private_mode, win.a_expand_table):
+        assert not any(ch in act.text() for ch in ("🔍", "🔤", "🖍", "🛡️", "📐"))
+    win.deleteLater()
+
+    # 3. Chart de unslop-anything presente y sin menús claros fijos (#ffffff)
+    root = pathlib.Path(__file__).resolve().parents[2]
+    assert (root / ".unslop-anything" / "chart.md").exists()
+    for rel in ("Proyecto/app/doc_tab.py", "Proyecto/app/viewer.py"):
+        assert "#ffffff" not in (root / rel).read_text(encoding="utf-8")
