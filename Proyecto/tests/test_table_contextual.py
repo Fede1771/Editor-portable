@@ -641,3 +641,55 @@ def test_unslop_ui_accessibility_and_no_slop_regressions(qapp, tmp_path):
     assert (root / ".unslop-anything" / "chart.md").exists()
     for rel in ("Proyecto/app/doc_tab.py", "Proyecto/app/viewer.py"):
         assert "#ffffff" not in (root / rel).read_text(encoding="utf-8")
+
+
+def test_toolbar_insert_at_page_bottom_and_reopen(qapp, table_doc, no_dialogs, tmp_path):
+    """Una fila al pie exige confirmación antes de desplazar la última tabla."""
+    from PySide6.QtWidgets import QMessageBox
+    from app.main_window import MainWindow
+    from app.viewer import TOOL_TABLE
+
+    page = table_doc[0]
+    page.draw_rect((50, 470, 450, 580))
+    page.draw_line((50, 510), (450, 510))
+    page.draw_line((250, 470), (250, 580))
+    page.insert_text((60, 495), "Firma A")
+    page.insert_text((260, 495), "Firma B")
+
+    def grid(doc):
+        return [(t["row_count"], len(t["column_xs"]) - 1)
+                for t in ops.detect_tables_on_page(doc[0])]
+
+    calls, replies = no_dialogs
+    window = MainWindow()
+    window._add_tab("", fitz.open(stream=table_doc.tobytes(), filetype="pdf"))
+    tab = window.current_tab()
+    try:
+        window._set_active_tool(TOOL_TABLE)
+        tab.view.select_table_cell(0, 1, 1, 0)
+        toolbar = tab.view.table_toolbar
+        replies["question"].answer = QMessageBox.No
+        toolbar.row_button.click()
+        assert calls[-1][0] == "question"
+        assert grid(tab.doc) == [(3, 2), (2, 2)]
+        assert tab.doc[0].rect.height == 600
+        replies["question"].answer = QMessageBox.Yes
+        toolbar.row_button.click()
+        assert grid(tab.doc) == [(3, 2), (3, 2)]
+        toolbar.column_button.click()
+        assert grid(tab.doc) == [(3, 2), (3, 3)]
+        tab.undo()
+        tab.undo()
+        assert grid(tab.doc) == grid(table_doc)
+        assert tab.doc[0].rect.height == 600
+        tab.redo()
+        tab.redo()
+        output = tmp_path / "firmas.pdf"
+        tab.doc.save(output)
+        with fitz.open(output) as reopened:
+            assert grid(reopened) == [(3, 2), (3, 3)]
+            assert reopened[0].rect.height == pytest.approx(670, abs=1)
+            assert sorted(reopened[0].get_text().split()) == sorted(table_doc[0].get_text().split())
+    finally:
+        tab.close_document()
+        window.deleteLater()

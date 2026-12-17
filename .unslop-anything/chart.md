@@ -25,3 +25,7 @@ Insurance, legal, and corporate office users on Windows desktops working offline
 ## Off limits
 - `ToolsPanel` compact zoom/navigation/rotation action glyphs (`＋`, `－`, `◀`, `▶`, `⟲`, `⟳`) — keyed by `ToolsPanel.button` to render crisp SVG icons and fixed-size compact buttons.
 - `MainWindow` toolbar contract tested by `test_ui_refinement_user_request.py` (`BtnMain`, `Panel lateral`, `Ancho`, `Página`, `Ctrl+K`, sidebar minimum width <= 190).
+
+## Revisión reproducible
+
+[Integración del 17 de diciembre](visits/2026-12-17-quality.md) · `./review-quality.ps1`.

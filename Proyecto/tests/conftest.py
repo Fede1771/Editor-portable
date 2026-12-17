@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import ctypes
 import os
 import sys
 import tempfile
@@ -28,18 +29,25 @@ from PySide6.QtCore import QCoreApplication, QEvent  # noqa: E402
 
 @pytest.fixture(scope="session")
 def qapp():
-    app = QApplication.instance() or QApplication([])
-    yield app
-    # Los tests crean ventanas con conexiones/ciclos Python y deleteLater().
-    # Destruirlas con Qt aún vivo, antes de la finalización del intérprete y
-    # de QApplication y sus backends nativos (salida 3 en la suite combinada).
-    for widget in app.topLevelWidgets():
-        widget.deleteLater()
-    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    app.processEvents()
-    gc.collect()
-    assert not app.topLevelWidgets(), "Quedaron ventanas nativas vivas al finalizar las pruebas."
-    app.shutdown()
+    # Qt offscreen no llama OleInitialize, lo que provoca excepciones COM 0x80040155
+    # cuando QPrinter consulta controladores v4 de impresión en Windows.
+    com_hr = ctypes.windll.ole32.CoInitializeEx(None, 2) if sys.platform == "win32" else None
+    try:
+        app = QApplication.instance() or QApplication([])
+        yield app
+        # Los tests crean ventanas con conexiones/ciclos Python y deleteLater().
+        # Destruirlas con Qt aún vivo, antes de la finalización del intérprete y
+        # de QApplication y sus backends nativos (salida 3 en la suite combinada).
+        for widget in app.topLevelWidgets():
+            widget.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+        gc.collect()
+        assert not app.topLevelWidgets(), "Quedaron ventanas nativas vivas al finalizar las pruebas."
+        app.shutdown()
+    finally:
+        if com_hr in (0, 1):
+            ctypes.windll.ole32.CoUninitialize()
 
 
 @pytest.fixture(autouse=True)

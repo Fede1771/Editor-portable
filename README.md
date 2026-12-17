@@ -1,4 +1,4 @@
-# 📄 Editor PDF Portable
+# Editor PDF Portable
 
 [![Licencia AGPLv3](https://img.shields.io/badge/Licencia-AGPL--3.0--only-blue)](LICENSE)
 
@@ -6,7 +6,7 @@
 [![Versión publicada](https://img.shields.io/badge/Versi%C3%B3n-2.1.7-blue)](https://github.com/Fede1771/Editor-portable/releases/latest)
 [![Procesamiento local](https://img.shields.io/badge/Procesamiento-Local-success)](#-privacidad-y-almacenamiento)
 [![Sin Administrador](https://img.shields.io/badge/Permisos-Sin%20Admin-brightgreen)](#-requisitos-del-usuario-final)
-[![Pruebas](https://img.shields.io/badge/Pruebas-257%20passed-success)](Proyecto/tests)
+[![Pruebas](https://img.shields.io/badge/Pruebas-262%20passed-success)](Proyecto/tests)
 
 > **Editor de PDF de escritorio para Windows, con procesamiento 100% local y distribución portable.**
 >
@@ -436,9 +436,13 @@ Para iniciar el editor en modo de desarrollo:
 .\Proyecto\.venv\Scripts\python.exe Proyecto\main.py
 ```
 
-### 4. Ejecución de la suite de pruebas
-El proyecto cuenta con una batería completa de pruebas unitarias y de integración que validan operaciones vectoriales, seguridad, formularios, combinación de archivos, compresión y flujos de interfaz:
+### 4. Ejecución de la suite de pruebas y revisión visual
+El proyecto cuenta con una batería completa de pruebas unitarias, de integración y capturas Qt offscreen (`262 passed, 0 skipped`) que validan operaciones vectoriales, seguridad, formularios, combinación de archivos, compresión, foco y flujos de interfaz:
 ```powershell
+# Suite completa con evidencia visual Qt en modo offscreen
+.\review-quality.ps1
+
+# O ejecución directa de pytest
 .\Proyecto\.venv\Scripts\python.exe -m pytest Proyecto\tests -q
 ```
 

@@ -1,7 +1,5 @@
-import os
-import fitz
-import pytest
-from app.content_ops import find_text_block_at, replace_text_block, detect_card_border
+import pymupdf as fitz
+from app.content_ops import find_text_block_at, replace_text_block
 
 
 def test_edit_text_never_erases_adjacent_lines_or_draws_border():
@@ -77,15 +75,42 @@ def test_edit_text_never_erases_adjacent_lines_or_draws_border():
     doc.close()
 
 
-def test_real_target_pdf_edit_if_present():
-    """Si el archivo real del usuario existe en la ruta, valida el reemplazo exacto."""
-    pdf_path = r"G:\Mi unidad\Ingenieria de software\2 parcial\Guia_iPhone_17_ProMax_Parcial2.pdf"
-    if not os.path.exists(pdf_path):
-        pytest.skip("PDF de prueba no disponible en esta máquina")
-
-    doc = fitz.open(pdf_path)
+def test_multipage_dark_code_card_edit_preserves_adjacent_lines_after_reopen(tmp_path):
+    """Valida en un PDF multipágina sintético que editar un título dentro de una
+    tarjeta oscura preserve el código adyacente y el texto tras guardar y reabrir."""
+    doc = fitz.open()
+    for _ in range(7):
+        doc.new_page(width=595, height=842)
     page = doc[6]
-    blk = find_text_block_at(page, fitz.Point(50, 680))
+
+    bg_shape = page.new_shape()
+    bg_shape.draw_rect(fitz.Rect(30, 660, 565, 760))
+    bg_shape.finish(color=(0.02, 0.16, 0.11), fill=(0.02, 0.16, 0.11))
+    bg_shape.commit()
+
+    page.insert_textbox(
+        fitz.Rect(40, 670, 320, 688),
+        "La Magia del Envoltorio:",
+        fontsize=10,
+        fontname="hebo",
+        color=(1, 1, 1),
+    )
+    page.insert_textbox(
+        fitz.Rect(40, 690, 480, 706),
+        "certificado = new FirmaDigitalDecorator(certificado);",
+        fontsize=9,
+        fontname="cour",
+        color=(0.4, 0.9, 0.5),
+    )
+    page.insert_textbox(
+        fitz.Rect(40, 708, 520, 724),
+        "La misma variable polimórfica certificado se reasigna envolviéndose.",
+        fontsize=8,
+        fontname="helv",
+        color=(0.8, 0.8, 0.8),
+    )
+
+    blk = find_text_block_at(page, fitz.Point(60, 678))
     assert blk is not None
     assert "Magia" in blk["text"]
     assert blk.get("card_border") is None
@@ -102,11 +127,20 @@ def test_real_target_pdf_edit_if_present():
         card_border=blk.get("card_border"),
     )
 
-    text_after = doc[6].get_text()
-    assert "La Magia del Envoltori o:" in text_after
-    assert "certificado = new FirmaDigitalDecorator(certificado);" in text_after
-    assert "La misma variable polimórfica certificado se reasigna" in text_after
+    out_pdf = tmp_path / "dark_card_multipage.pdf"
+    doc.save(out_pdf)
     doc.close()
+
+    with fitz.open(out_pdf) as reopened:
+        assert reopened.page_count == 7
+        text_after = reopened[6].get_text()
+        assert "La Magia del Envoltori o:" in text_after
+        assert "certificado = new FirmaDigitalDecorator(certificado);" in text_after
+        assert "La misma variable polimórfica certificado se reasigna" in text_after
+        for d in reopened[6].get_drawings():
+            color = d.get("color")
+            if color is not None:
+                assert not (abs(color[0] - 0.12) < 0.01 and abs(color[1] - 0.12) < 0.01 and abs(color[2] - 0.12) < 0.01)
 
 
 def test_edit_tightly_spaced_lines_never_clips_line_above():
@@ -170,15 +204,47 @@ def test_edit_tightly_spaced_lines_never_clips_line_above():
     doc.close()
 
 
-def test_real_target_pdf_page_0_ampersand_replacement_if_present():
-    """Valida el caso real reportado: reemplazar '&' por 'y' en la portada de la guía."""
-    pdf_path = r"G:\Mi unidad\Ingenieria de software\2 parcial\Guia_iPhone_17_ProMax_Parcial2.pdf"
-    if not os.path.exists(pdf_path):
-        pytest.skip("PDF de prueba no disponible en esta máquina")
+def test_cover_overlapping_line_metrics_ampersand_replacement_after_reopen(tmp_path):
+    """Valida en una portada sintética con líneas muy juntas que reemplazar '&' por 'y'
+    no recorte el título superior ni borre palabras vecinas tras guardar y reabrir."""
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
 
-    doc = fitz.open(pdf_path)
-    page = doc[0]
-    blk = find_text_block_at(page, fitz.Point(228, 75))
+    bg_shape = page.new_shape()
+    bg_shape.draw_rect(fitz.Rect(20, 20, 575, 160))
+    bg_shape.finish(color=(0.07, 0.09, 0.14), fill=(0.07, 0.09, 0.14))
+    bg_shape.commit()
+
+    page.insert_textbox(
+        fitz.Rect(50, 28, 420, 72),
+        "Patrones GoF:",
+        fontsize=20,
+        fontname="hebo",
+        color=(1, 1, 1),
+    )
+    page.insert_textbox(
+        fitz.Rect(50, 54, 185, 96),
+        "Decorator",
+        fontsize=18,
+        fontname="hebo",
+        color=(0, 0.8, 1),
+    )
+    page.insert_textbox(
+        fitz.Rect(190, 54, 225, 96),
+        "&",
+        fontsize=18,
+        fontname="hebo",
+        color=(1, 1, 1),
+    )
+    page.insert_textbox(
+        fitz.Rect(230, 54, 360, 96),
+        "Adapter",
+        fontsize=18,
+        fontname="hebo",
+        color=(0, 1, 0.5),
+    )
+
+    blk = find_text_block_at(page, fitz.Point(196, 66))
     assert blk is not None
     assert blk["text"] == "&"
 
@@ -193,8 +259,13 @@ def test_real_target_pdf_page_0_ampersand_replacement_if_present():
         fill_color=blk["fill_color"],
     )
 
-    text_after = doc[0].get_text()
-    assert "Patrones GoF:" in text_after, "La línea 'Patrones GoF:' fue mutilada a 'Patro  GoF:'"
-    assert "Decorator" in text_after
-    assert "Adapter" in text_after
+    out_pdf = tmp_path / "cover_ampersand.pdf"
+    doc.save(out_pdf)
     doc.close()
+
+    with fitz.open(out_pdf) as reopened:
+        text_after = reopened[0].get_text()
+        assert "Patrones GoF:" in text_after, "La línea 'Patrones GoF:' fue recortada"
+        assert "Decorator" in text_after
+        assert "y" in text_after
+        assert "Adapter" in text_after
