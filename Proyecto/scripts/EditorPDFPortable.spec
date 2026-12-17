@@ -32,6 +32,12 @@ if os.path.isdir(tessdata_dir):
         if fname.endswith(".traineddata"):
             datas.append((os.path.join(tessdata_dir, fname), os.path.join("data", "tessdata")))
 
+icons_dir = os.path.join(data_dir, "icons")
+if os.path.isdir(icons_dir):
+    for fname in os.listdir(icons_dir):
+        if fname.endswith(".svg"):
+            datas.append((os.path.join(icons_dir, fname), os.path.join("data", "icons")))
+
 binaries = []
 hiddenimports = []
 for pkg in ("fitz", "pymupdf", "pypdf"):

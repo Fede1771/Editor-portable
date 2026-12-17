@@ -85,6 +85,9 @@ diferentes, conservadas en sus avisos originales.
 - **Bibliotecas nativas y subcomponentes:** conservan sus avisos específicos.
   Los textos de NumPy, OpenCV, ONNX Runtime, fuentes y otros componentes se
   preservan donde estaban disponibles en los paquetes inspeccionados.
+- **Lucide Icons (`Proyecto/data/icons/`):** iconografía vectorial SVG bajo
+  licencia **ISC** (y MIT heredada para iconos derivados de Feather),
+  conservada en `LICENSES/ISC-lucide.txt`.
 
 ## Textos y evidencia
 

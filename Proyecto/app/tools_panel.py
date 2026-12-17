@@ -70,51 +70,7 @@ class FlowLayout(QLayout):
         return y + line_height - rect.y() + margins.bottom()
 
 
-SVG_SIDEBAR = """<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>
-<rect x='3' y='3' width='18' height='18' rx='2'></rect>
-<line x1='9' y1='3' x2='9' y2='21'></line>
-<line x1='5' y1='7' x2='7' y2='7'></line>
-<line x1='5' y1='11' x2='7' y2='11'></line>
-<line x1='5' y1='15' x2='7' y2='15'></line>
-</svg>"""
-
-SVG_FIT_WIDTH = """<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>
-<line x1='3' y1='4' x2='3' y2='20'></line>
-<line x1='21' y1='4' x2='21' y2='20'></line>
-<polyline points='8 9 5 12 8 15'></polyline>
-<polyline points='16 9 19 12 16 15'></polyline>
-<line x1='5' y1='12' x2='19' y2='12'></line>
-</svg>"""
-
-SVG_FIT_PAGE = """<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>
-<rect x='5' y='3' width='14' height='18' rx='2'></rect>
-<polyline points='9 7 12 4 15 7'></polyline>
-<polyline points='9 17 12 20 15 17'></polyline>
-<line x1='12' y1='4' x2='12' y2='20'></line>
-</svg>"""
-
-
-def _make_svg_icon(svg_xml: str):
-    from PySide6.QtSvg import QSvgRenderer
-    from PySide6.QtCore import QByteArray
-    from PySide6.QtWidgets import QApplication
-    from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor
-
-    app = QApplication.instance()
-    normal_color = app.palette().windowText().color().name() if app else "#dcdcdc"
-    disabled_color = "#888888" if (app and app.palette().windowText().color().lightness() > 128) else "#aaaaaa"
-
-    icon = QIcon()
-    for c, mode in [(normal_color, QIcon.Normal), (disabled_color, QIcon.Disabled)]:
-        svg = svg_xml.replace("currentColor", c)
-        renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
-        pix = QPixmap(20, 20)
-        pix.fill(QColor(0, 0, 0, 0))
-        p = QPainter(pix)
-        renderer.render(p)
-        p.end()
-        icon.addPixmap(pix, mode)
-    return icon
+from .icons import lucide_icon
 
 
 class ToolsPanel(QWidget):
@@ -219,60 +175,52 @@ class ToolsPanel(QWidget):
         button.setAccessibleName(label)
         tip = action.statusTip() or action.toolTip() or action.text()
         shortcut = action.shortcut().toString(QKeySequenceFormat)
-        icons = {"Abrir": QStyle.SP_DialogOpenButton, "Guardar": QStyle.SP_DialogSaveButton,
-                 "Deshacer": QStyle.SP_ArrowBack, "Rehacer": QStyle.SP_ArrowForward,
-                 "Buscar texto": QStyle.SP_FileDialogContentsView,
-                 "Panel lateral": QStyle.SP_FileDialogDetailedView,
-                 "◀": QStyle.SP_ArrowLeft,
-                 "▶": QStyle.SP_ArrowRight,
-                 "Página anterior": QStyle.SP_ArrowLeft,
-                 "Página siguiente": QStyle.SP_ArrowRight}
+        lucide_map = {
+            "Abrir": ("folder-open", QStyle.SP_DialogOpenButton),
+            "Guardar": ("save", QStyle.SP_DialogSaveButton),
+            "Deshacer": ("undo-2", QStyle.SP_ArrowBack),
+            "Rehacer": ("redo-2", QStyle.SP_ArrowForward),
+            "Buscar texto": ("search", QStyle.SP_FileDialogContentsView),
+            "Panel lateral": ("panel-left", QStyle.SP_FileDialogDetailedView),
+            "◀": ("chevron-left", QStyle.SP_ArrowLeft),
+            "▶": ("chevron-right", QStyle.SP_ArrowRight),
+            "Página anterior": ("chevron-left", QStyle.SP_ArrowLeft),
+            "Página siguiente": ("chevron-right", QStyle.SP_ArrowRight),
+            "－": ("minus", None),
+            "＋": ("plus", None),
+            "Ancho": ("move-horizontal", QStyle.SP_TitleBarMaxButton),
+            "Ajustar ancho": ("move-horizontal", QStyle.SP_TitleBarMaxButton),
+            "Página": ("maximize-2", QStyle.SP_TitleBarNormalButton),
+            "Ajustar página": ("maximize-2", QStyle.SP_TitleBarNormalButton),
+            "Seleccionar": ("mouse-pointer-2", None),
+            "Editar texto": ("type", None),
+            "Insertar imagen": ("image-plus", None),
+            "Censurar": ("eye-off", None),
+            "Mano": ("hand", None),
+            "Buscar y censurar": ("search-x", None),
+            "Seleccionar tabla": ("table-2", None),
+        }
         is_nav_arrow = label in ("◀", "▶", "Página anterior", "Página siguiente")
         is_compact = is_nav_arrow or label in ("－", "＋", "☰")
         if is_compact:
             button.setProperty("iconOnly", True)
             button.setFixedSize(28, 28)
             if is_nav_arrow:
-                button.setIconSize(QSize(12, 12))
-
-        tool_paths = {
-            "Seleccionar": "M5 3 L5 20 L10 15 L15 21 L18 19 L13 13 L20 12 Z",
-            "Editar texto": "M4 5 H20 M12 5 V20 M8 20 H16",
-            "Insertar imagen": "M3 4 H21 V20 H3 Z M3 16 L9 10 L15 16 L18 13 L21 16 M16 8 H17",
-            "Censurar": "M3 7 H21 V17 H3 Z M7 11 H17 M7 14 H14",
-            "Mano": "M7 12 V7 Q7 5 9 7 V11 V4 Q11 2 12 4 V11 V5 Q14 3 15 5 V12 V8 Q18 6 18 9 V16 Q17 21 12 21 Q8 21 6 17 L3 13 Q2 10 4 11 Z",
-            "－": "M5 12 H19",
-            "＋": "M5 12 H19 M12 5 V19",
-            "Buscar texto": "M16 10 A6 6 0 1 1 4 10 A6 6 0 1 1 16 10 M15 15 L21 21",
-        }
+                button.setIconSize(QSize(14, 14))
 
         def sync_label():
-            if is_nav_arrow:
+            if is_nav_arrow or label in ("－", "＋"):
                 button.setText("")
             else:
                 button.setText(label)
-            if label in tool_paths:
-                svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='" + tool_paths[label] + "'/></svg>"
-                button.setIcon(_make_svg_icon(svg))
-                if label in ("－", "＋"):
-                    button.setText("")
-            elif label == "Panel lateral":
-                try:
-                    button.setIcon(_make_svg_icon(SVG_SIDEBAR))
-                except Exception:
-                    button.setIcon(button.style().standardIcon(QStyle.SP_FileDialogDetailedView))
-            elif label in ("Ancho", "Ajustar ancho"):
-                try:
-                    button.setIcon(_make_svg_icon(SVG_FIT_WIDTH))
-                except Exception:
-                    button.setIcon(button.style().standardIcon(QStyle.SP_TitleBarMaxButton))
-            elif label in ("Página", "Ajustar página"):
-                try:
-                    button.setIcon(_make_svg_icon(SVG_FIT_PAGE))
-                except Exception:
-                    button.setIcon(button.style().standardIcon(QStyle.SP_TitleBarNormalButton))
-            elif label in icons and icons[label] is not None:
-                button.setIcon(button.style().standardIcon(icons[label]))
+            entry = lucide_map.get(label)
+            if entry is not None:
+                icon_name, fallback = entry
+                ic = lucide_icon(icon_name, 16)
+                if ic.isNull() and fallback is not None:
+                    ic = button.style().standardIcon(fallback)
+                if not ic.isNull():
+                    button.setIcon(ic)
             button.setToolButtonStyle(Qt.ToolButtonIconOnly if button.property("iconOnly") else Qt.ToolButtonTextBesideIcon)
             button.setToolTip(tip + (f" ({shortcut})" if shortcut and shortcut not in tip else ""))
         action.changed.connect(sync_label)
@@ -289,9 +237,21 @@ class ToolsPanel(QWidget):
             for action, _ in entries:
                 menu.addAction(action)
         else:
+            group_icons = {
+                "Tablas": "table-2",
+                "Anotar": "highlighter",
+                "Páginas": "files",
+                "Documento": "file-cog",
+            }
             button = QToolButton(self.tools)
             button.setProperty("hasMenu", True)
             button.setText(name)
+            button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            if name in group_icons:
+                button.setProperty("groupIconName", group_icons[name])
+                ic = lucide_icon(group_icons[name], 14)
+                if not ic.isNull():
+                    button.setIcon(ic)
             button.setAccessibleName(f"Herramientas de {name.lower()}")
             button.setToolTip(f"{name}: " + ", ".join(label or action.text() for action, label in entries))
             if name == "Tablas":
@@ -299,6 +259,10 @@ class ToolsPanel(QWidget):
                 button.setDefaultAction(primary)
                 primary.changed.connect(lambda: button.setText("Tablas"))
                 button.setText("Tablas")
+                button.setProperty("groupIconName", "table-2")
+                ic = lucide_icon("table-2", 14)
+                if not ic.isNull():
+                    button.setIcon(ic)
                 button.setPopupMode(QToolButton.MenuButtonPopup)
             else:
                 button.setPopupMode(QToolButton.InstantPopup)
@@ -313,6 +277,7 @@ class ToolsPanel(QWidget):
             self.current_group = name
 
     def _resize_current(self):
+        from PySide6.QtGui import QIcon
         available = max(1, self.width() - 16)
         compact = available < 1000
         narrow = available < 720
@@ -324,6 +289,17 @@ class ToolsPanel(QWidget):
                 button.setProperty("iconOnly", only)
                 button.setToolButtonStyle(Qt.ToolButtonIconOnly if only else Qt.ToolButtonTextBesideIcon)
                 button.setVisible(not (narrow and label in ("Deshacer", "Rehacer")))
+        for button in self.tools.findChildren(QToolButton):
+            g_icon = button.property("groupIconName")
+            if g_icon:
+                if available < 800:
+                    button.setIcon(QIcon())
+                    button.setToolButtonStyle(Qt.ToolButtonTextOnly)
+                else:
+                    ic = lucide_icon(g_icon, 14)
+                    if not ic.isNull():
+                        button.setIcon(ic)
+                    button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.quick.setFixedHeight(34)
         self.tools.setFixedHeight(max(32, self.tools_flow.heightForWidth(available)))
 

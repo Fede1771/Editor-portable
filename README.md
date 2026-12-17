@@ -9,10 +9,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fede1771/Editor-portable/releases/latest"><img src="https://img.shields.io/badge/versi%C3%B3n-2.1.7-blue" alt="Versión 2.1.7"></a>
+  <a href="https://github.com/Fede1771/Editor-portable/releases/latest"><img src="https://img.shields.io/badge/versi%C3%B3n-2.2.0-blue" alt="Versión 2.2.0"></a>
   <img src="https://img.shields.io/badge/plataforma-Windows%20x64-0078D6" alt="Windows x64">
   <img src="https://img.shields.io/badge/privacidad-100%25%20local-success" alt="Procesamiento 100% local">
-  <img src="https://img.shields.io/badge/pruebas-262%20passed%20%7C%200%20skipped-success" alt="262 pruebas aprobadas">
+  <img src="https://img.shields.io/badge/pruebas-272%20passed%20%7C%200%20skipped-success" alt="272 pruebas aprobadas">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-AGPL--3.0--only-blue" alt="Licencia AGPL-3.0-only"></a>
 </p>
 
@@ -20,7 +20,7 @@
 ---
 
 - [Descripción y contexto](#descripción-y-contexto)
-  - [Novedades de la versión 2.1.7](#novedades-de-la-versión-217)
+  - [Novedades de la versión 2.2.0](#novedades-de-la-versión-220)
   - [Comparativa frente a otros softwares](#comparativa-frente-a-otros-softwares)
 - [Guía de usuario](#guía-de-usuario)
   - [Inicio rápido](#inicio-rápido)
@@ -47,11 +47,12 @@
 
 Descargá el paquete oficial desde [el último release en GitHub](https://github.com/Fede1771/Editor-portable/releases/latest) o mediante enlace directo: [`EditorPDFPortable.zip`](https://github.com/Fede1771/Editor-portable/releases/latest/download/EditorPDFPortable.zip) ([verificación SHA-256](https://github.com/Fede1771/Editor-portable/releases/latest/download/EditorPDFPortable.zip.sha256)).
 
-### Novedades de la versión 2.1.7
+### Novedades de la versión 2.2.0
 
-- **Identidad visual propia:** nuevo icono de hoja y lápiz coral sobre tinta azul, con SVG editable y archivo ICO multirresolución.
-- **Edición vectorial de tablas más robusta:** composición plana de Form XObjects (profundidad 1) que mantiene rendimiento lineal tras múltiples inserciones seguidas de filas o columnas, soporte para encabezados con relleno sin trazo y bordes finos rellenos (HTML a PDF), fusión de regiones contiguas, tolerancia sub-punto y ampliación confirmable de página cuando falta espacio al pie.
-- **Interfaz nativa y accesibilidad:** lista de recientes navegable por teclado, menús contextuales y alertas de seguridad adaptados a modo claro y oscuro de Windows (`QPalette`), anillos de foco consistentes e iconografía SVG limpia sin emojis decorativos.
+- **Iconografía Lucide Icons:** 49 iconos vectoriales SVG (`Proyecto/data/icons/`) tintados dinámicamente con la paleta activa de Windows (`QPalette`).
+- **Modo portátil automático (`portable.txt`):** guarda preferencias en `EditorPDFData\settings.ini` junto al ejecutable sin modificar el Registro de Windows.
+- **Auditoría post-censura y comparador de PDFs:** verificación de texto residual, metadatos, adjuntos y anotaciones (`Auditar censura y metadatos…`) junto con comparación página por página (`Comparar con otro PDF…`).
+- **OCR preprocesado, firmas y CLI headless:** *deskew* y limpieza OpenCV antes de Tesseract con verificación previa editable, detección de firmas digitales con guardado incremental selectivo y subcomandos `cli` (`info`, `audit`, `compare`, `combine`, `compress`, `ocr`, `extract-text`) sin cargar Qt.
 
 ### Comparativa frente a otros softwares
 
@@ -197,11 +198,12 @@ flowchart LR
 ### Privacidad, almacenamiento y preguntas frecuentes
 
 - **Procesamiento local:** las operaciones PDF, combinación y OCR se ejecutan íntegramente en tu equipo. Solo abrir enlaces web externos o imprimir en una impresora de red delega esa acción en servicios del sistema.
-- **Preferencias portables (`QSettings`):** por defecto en Windows se guardan en el Registro. Para aislarlas en un archivo INI local sin tocar el Registro, iniciá desde PowerShell definiendo `EDITORPDF_SETTINGS_DIR`:
+- **Modo portátil automático (`portable.txt`):** el paquete distribuido incluye `portable.txt` junto a `EditorPDFPortable.exe` para guardar las preferencias automáticamente en `EditorPDFData\settings.ini` sin tocar el Registro de Windows. También podés definir `EDITORPDF_SETTINGS_DIR` desde PowerShell:
   ```powershell
   $env:EDITORPDF_SETTINGS_DIR = Join-Path (Get-Location) 'preferencias'
   .\Programa\EditorPDFPortable\EditorPDFPortable.exe
   ```
+- **Herramientas agregadas:** auditoría post-censura y de metadatos (`Auditar censura y metadatos…`), preprocesado automático de escaneos (*deskew* y limpieza de fondo) y verificación previa de OCR, comparación versión a versión (`Comparar con otro PDF…`), detección de firmas digitales con guardado incremental selectivo y CLI headless por lotes (`EditorPDFPortable.exe cli --help` o `python Proyecto/main.py cli --help`).
 - **Temporales de trabajo:** el gestor limpia automáticamente los archivos temporales al cerrar la aplicación o al recuperar residuos tras un cierre inesperado.
 
 <details>
@@ -211,7 +213,7 @@ flowchart LR
 Un ejecutable sin firma digital o con poca reputación inicial en Windows puede activar SmartScreen. Verificá que provenga de los [releases oficiales de este repositorio](https://github.com/Fede1771/Editor-portable/releases) y compará el archivo `.sha256` incluido en la publicación.
 
 **¿El programa deja archivos en la computadora o modifica el Registro de Windows?**
-No instala servicios ni archivos en carpetas del sistema, pero `QSettings` guarda preferencias e historial en el Registro salvo que definas `$env:EDITORPDF_SETTINGS_DIR`, y algunas tareas (como OCR o adjuntos) crean temporales aislados que se limpian al salir.
+No instala servicios ni archivos en carpetas del sistema. Además, el paquete distribuido incluye `portable.txt` para guardar las preferencias localmente en `EditorPDFData\settings.ini` sin tocar el Registro de Windows (también podés usar `$env:EDITORPDF_SETTINGS_DIR`), y algunas tareas (como OCR o adjuntos) crean temporales aislados que se limpian al salir.
 
 **¿Cómo sé si la tabla de mi PDF es editable con la herramienta vectorial?**
 Hacé clic en una celda con `V` o `B`: si la grilla vectorial es detectable, se abrirá la barra contextual. Poder seleccionar texto en un documento escaneado con OCR no implica que existan líneas vectoriales editables.
@@ -248,17 +250,17 @@ graph TD
 Editor portable/
 ├── Proyecto/
 │   ├── app/              Módulos Qt, visor, tablas, seguridad, OCR, impresión y optimizador
-│   ├── data/             Iconos (app_icon.svg/.png/.ico), splash y datos tessdata
+│   ├── data/             Iconos (app_icon.svg/.png/.ico, icons/*.svg), splash y datos tessdata
 │   ├── docs/             Arquitectura, historial de auditoría y licencias de terceros
 │   ├── requirements/     requirements.txt, requirements-dev.txt y requirements.lock
 │   ├── scripts/          Compilación PyInstaller (build_portable.py y .spec)
-│   ├── tests/            Suite pytest (262 pruebas unitarias, integración y capturas Qt)
-│   └── main.py           Punto de entrada y modo --self-test
-├── docs/releases/        Notas de versión (2.1.6, 2.1.7)
+│   ├── tests/            Suite pytest (272 pruebas unitarias, integración y capturas Qt)
+│   └── main.py           Punto de entrada, modo --self-test y CLI headless
+├── docs/releases/        Notas de versión (2.1.6, 2.1.7, 2.2.0)
 ├── LICENSES/             Textos de licencias de terceros
 ├── .unslop-anything/     Contexto nativo Qt y registro de verificación visual
 ├── DESIGN.md / PRODUCT.md Criterios visuales nativos y alcance offline
-└── review-quality.ps1    Ejecución reproducible de las 262 pruebas con evidencia Qt
+└── review-quality.ps1    Ejecución reproducible de las 272 pruebas con evidencia Qt
 ```
 
 ### Desarrollo, pruebas y compilación
@@ -272,7 +274,7 @@ python -m venv Proyecto\.venv
 # 2. Ejecutar desde el código fuente (o .\Proyecto\run.bat)
 .\Proyecto\.venv\Scripts\python.exe Proyecto\main.py
 
-# 3. Suite completa de pruebas con evidencia Qt offscreen (262 passed, 0 skipped)
+# 3. Suite completa de pruebas con evidencia Qt offscreen (272 passed, 0 skipped)
 .\review-quality.ps1
 # Ejecución directa de pytest: .\Proyecto\.venv\Scripts\python.exe -m pytest Proyecto\tests -q
 
@@ -310,8 +312,9 @@ El reporte `self_test_result.json` debe devolver `"ok": true` en las cuatro comp
 | **PyMuPDF 2.0 / MuPDF** | Renderizado, edición vectorial, redacción e inspección PDF | AGPL-3.0 |
 | **pypdf** | Inspección auxiliar de objetos, formularios y streams PDF | BSD-3-Clause |
 | **Tesseract OCR / `tessdata`** | Reconocimiento óptico local (`spa` / `eng`) | Apache-2.0 |
+| **Lucide Icons** | Iconografía vectorial SVG de barra, paneles y menús | ISC |
 | **PyInstaller** | Empaquetado autónomo `onedir` para Windows x64 | GPL-2.0 (con excepción bootloader) |
-| **pytest** | Suite automatizada de 262 pruebas unitarias, integración y Qt | MIT |
+| **pytest** | Suite automatizada de 272 pruebas unitarias, integración y Qt | MIT |
 
 La definición de rangos y versiones exactas vive en [`Proyecto/requirements/requirements.txt`](Proyecto/requirements/requirements.txt), [`Proyecto/requirements/requirements-dev.txt`](Proyecto/requirements/requirements-dev.txt) y [`Proyecto/requirements/requirements.lock`](Proyecto/requirements/requirements.lock). El detalle de versiones y avisos legales figura en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -341,7 +344,7 @@ El código de `app/` importa directamente **PySide6**, **PyMuPDF** y **pypdf**. 
 ## Información adicional
 ---
 
-- [Notas de la versión 2.1.7](docs/releases/2.1.7.md)
+- [Notas de la versión 2.2.0](docs/releases/2.2.0.md)
 - [Estructura detallada del proyecto](Proyecto/docs/ESTRUCTURA.md)
 - [Registro técnico de auditoría y seguridad](Proyecto/docs/auditoria/CORRECCIONES_AUDITORIA.md)
 - [Sistema de diseño (`DESIGN.md`)](DESIGN.md) · [Alcance del producto (`PRODUCT.md`)](PRODUCT.md)
@@ -355,4 +358,4 @@ El código de `app/` importa directamente **PySide6**, **PyMuPDF** y **pypdf**. 
 - Podés usar, estudiar, modificar y redistribuir el software respetando los avisos y facilitando el código fuente correspondiente (incluyendo acceso en red a versiones modificadas).
 - El programa se entrega **sin garantía**, en los términos de [LICENSE](LICENSE).
 - **Tus PDF siguen siendo tuyos:** abrir, editar o guardar un documento no somete tu archivo a la licencia AGPL.
-- Qt/PySide6, pypdf, Python y Tesseract conservan sus licencias originales detalladas en [COPYRIGHT](COPYRIGHT) y [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- Qt/PySide6, pypdf, Python, Tesseract y Lucide Icons (`LICENSES/ISC-lucide.txt`) conservan sus licencias originales detalladas en [COPYRIGHT](COPYRIGHT) y [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -26,11 +26,13 @@ from . import annotations as annot_mod
 from . import forms as forms_mod
 from .background import run_blocking, run_pdf_job
 from .dialogs import (
-    AddLinkDialog, AddNoteDialog, AddTextDialog, CombineDialog, CompressPdfDialog,
+    AddLinkDialog, AddNoteDialog, AddTextDialog, CombineDialog, ComparePdfDialog, CompressPdfDialog,
     ConvertImagesDialog, CropDialog, ExpandTableDialog, FillFormsDialog, FindRedactDialog, HeaderFooterDialog,
-    OcrDialog, OptimizeDialog, SplitDialog, TextEditDialog, WatermarkDialog,
+    OcrDialog, OcrVerifyDialog, OptimizeDialog, RedactionAuditDialog, SplitDialog, TextEditDialog, WatermarkDialog,
 )
 from .doc_tab import DocTab
+from .document_io import detect_digital_signatures, serialize_pdf
+from .icons import lucide_icon
 from .privacy import TempManager, is_private_mode, set_private_mode
 from .welcome import WelcomeWidget, add_recent_file, get_recent_files, clear_recent_files
 from .viewer import (
@@ -192,6 +194,8 @@ class MainWindow(QMainWindow):
         self.a_compress = self._act("Comprimir PDF…", self.compress_document, "Ctrl+Shift+C", "Reducir tamaño del PDF con perfiles específicos para pólizas y siniestros")
         self.a_optimize = self.a_compress
         self.a_attachments = self._act("Archivos adjuntos…", self.show_attachments, "Ctrl+Shift+A", "Ver y gestionar los archivos adjuntos incrustados en el PDF")
+        self.a_audit_redaction = self._act("Auditar censura y metadatos…", self.audit_redaction, None, "Verificar rastros de texto censurado, metadatos y adjuntos")
+        self.a_compare = self._act("Comparar con otro PDF…", self.compare_with_pdf, None, "Comparar página por página contra otra versión del documento")
 
         # Privacidad y Cero Huella
         self.a_private_mode = self._act("Sesión privada", self.toggle_private_mode, None, "Cero persistencia: no guarda historial ni rutas en el registro", checkable=True)
@@ -200,7 +204,34 @@ class MainWindow(QMainWindow):
         self.utility_actions = [
             self.a_export_images, self.a_ocr, self.a_compress,
             self.a_fill_forms, self.a_flatten_forms, self.a_attachments,
+            self.a_audit_redaction, self.a_compare,
         ]
+
+        for act, ic_name in (
+            (self.a_open, "folder-open"),
+            (self.a_save, "save"),
+            (self.a_save_as, "save"),
+            (self.a_print, "printer"),
+            (self.a_combine, "file-plus"),
+            (self.a_ocr, "scan-text"),
+            (self.a_compress, "minimize-2"),
+            (self.a_attachments, "paperclip"),
+            (self.a_find_redact, "search-x"),
+            (self.a_audit_redaction, "shield-check"),
+            (self.a_compare, "git-compare"),
+            (self.a_save_sanitized, "shield-exclamation-point"),
+            (self.a_extract, "copy"),
+            (self.a_split, "scissors"),
+            (self.a_crop, "crop"),
+            (self.a_pg_rot_l, "rotate-ccw"),
+            (self.a_pg_rot_r, "rotate-cw"),
+            (self.a_dup, "copy"),
+            (self.a_delete, "trash"),
+            (self.a_blank, "file-plus"),
+        ):
+            ic = lucide_icon(ic_name, 16)
+            if not ic.isNull():
+                act.setIcon(ic)
 
         self.tool_actions = [
             self.a_tool_pan, self.a_tool_select, self.a_tool_text, self.a_tool_redact,
@@ -222,7 +253,8 @@ class MainWindow(QMainWindow):
         self.btn_main = QToolButton(panel)
         self.btn_main.setObjectName("BtnMain")
         self.btn_main.setText("Archivo")
-        self.btn_main.setIcon(self.style().standardIcon(QStyle.SP_FileIcon))
+        main_ic = lucide_icon("file", 16)
+        self.btn_main.setIcon(main_ic if not main_ic.isNull() else self.style().standardIcon(QStyle.SP_FileIcon))
         self.btn_main.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.btn_main.setProperty("hasMenu", True)
         self.btn_main.setFixedHeight(28)
@@ -311,6 +343,7 @@ class MainWindow(QMainWindow):
                                     (self.a_crop, "Recortar…"), (self.a_side, "Miniaturas y paneles")])
         panel.add_group("Documento", [(self.a_compress, "Comprimir PDF"), (self.a_ocr, "Reconocer texto (OCR)"),
                                       (self.a_fill_forms, "Completar formulario"), (self.a_attachments, "Adjuntos"),
+                                      (self.a_audit_redaction, "Auditar censura"), (self.a_compare, "Comparar PDFs"),
                                       (self.a_watermark, "Marca de agua"), (self.a_header, "Encabezado y numeración"),
                                       (self.a_export_images, "Exportar imágenes"), (self.a_print, "Imprimir")])
         self.mode_combo = QComboBox()
@@ -381,6 +414,8 @@ class MainWindow(QMainWindow):
         sub_tools.addAction(self.a_expand_table)
         sub_tools.addSeparator()
         sub_tools.addAction(self.a_find_redact)
+        sub_tools.addAction(self.a_audit_redaction)
+        sub_tools.addAction(self.a_compare)
         sub_tools.addAction(self.a_extract_imgs)
 
         # Exportar
@@ -562,8 +597,16 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentIndex(1)
 
         total_att = tab.attachments.count()
-        if total_att > 0:
+        sigs = detect_digital_signatures(doc)
+        if sigs:
+            signed_cnt = sum(1 for s in sigs if s.get("signed"))
+            if signed_cnt:
+                self.status_msg.setText(
+                    f"Documento firmado digitalmente ({signed_cnt} firma(s)). Guardar cambios invalidará las firmas existentes."
+                )
+        elif total_att > 0:
             self.status_msg.setText(f"Este documento contiene {total_att} archivo(s) adjunto(s). Visibles en la pestaña 'Adjuntos' del panel lateral.")
+        if total_att > 0:
             tab.side.setCurrentIndex(3)
 
         self._update_controls()
@@ -1067,12 +1110,13 @@ class MainWindow(QMainWindow):
         remove_xfa = self._confirm_xfa_removal(tab)
         if remove_xfa is None:
             return
-        self._edit(
+        if self._edit(
             tab,
             lambda d: cops.apply_redaction(d, pno, rect, remove_xfa=remove_xfa),
             f"Censura permanente aplicada en página {pno + 1}",
             goto=pno,
-        )
+        ):
+            tab.mark_requires_full_rewrite()
 
     def _on_image_requested(self, tab: DocTab, pno: int, rect: fitz.Rect):
         init_dir = os.path.dirname(tab.path) if tab and tab.path else self._default_open_dir()
@@ -1240,12 +1284,42 @@ class MainWindow(QMainWindow):
             goto=tab.view.current_page,
         ):
             return
+        tab.mark_requires_full_rewrite()
+        from .redaction_audit import audit_redacted_pdf
+        audit_report = audit_redacted_pdf(
+            serialize_pdf(tab.doc),
+            terms=[phrase],
+            password=getattr(tab.doc, "_editorpdf_password", None),
+        )
         self.status_msg.setText(f"Se censuraron {matches_count[0]} apariciones de «{phrase}»")
         QMessageBox.information(
             self,
             "Censura completada",
-            f"Se censuraron {matches_count[0]} apariciones de «{phrase}» de forma permanente.",
+            f"Se censuraron {matches_count[0]} apariciones de «{phrase}» de forma permanente.\n\n"
+            f"Auditoría de verificación: {audit_report['summary']}",
         )
+
+    def audit_redaction(self):
+        tab = self.current_tab()
+        if not tab:
+            return
+        from .redaction_audit import audit_redacted_pdf, strip_sensitive_metadata
+        password = getattr(tab.doc, "_editorpdf_password", None)
+        report = audit_redacted_pdf(serialize_pdf(tab.doc), password=password)
+
+        def _strip_cb():
+            self._edit(tab, lambda d: strip_sensitive_metadata(d), "Metadatos sensibles limpiados")
+            tab.mark_requires_full_rewrite()
+            return audit_redacted_pdf(serialize_pdf(tab.doc), password=password)
+
+        dlg = RedactionAuditDialog(report, on_strip_metadata=_strip_cb, parent=self)
+        dlg.exec()
+
+    def compare_with_pdf(self):
+        tab = self.current_tab()
+        current_path = tab.path if tab and tab.path and os.path.isfile(tab.path) else ""
+        dlg = ComparePdfDialog(current_path=current_path, parent=self)
+        dlg.exec()
 
     def extract_all_images(self):
         tab = self.current_tab()
@@ -1327,17 +1401,25 @@ class MainWindow(QMainWindow):
                 return
         lang = dlg.language()
         dpi = dlg.dpi()
+        preprocess = dlg.preprocess() if hasattr(dlg, "preprocess") else False
+        verify_before = dlg.verify_before_apply() if hasattr(dlg, "verify_before_apply") else False
         try:
             ocr_doc = run_pdf_job(
                 self,
                 f"Ejecutando reconocimiento de texto (OCR) en {len(pages)} páginas…\nEsto puede tardar unos instantes.",
-                "ocr", tab.doc, language=lang, dpi=dpi, pages=pages,
+                "ocr", tab.doc, language=lang, dpi=dpi, pages=pages, preprocess=preprocess,
             )
             report = ocr_doc._editorpdf_ocr_report
             if not report["recognized"]:
                 ocr_doc.close()
                 QMessageBox.warning(self, "OCR sin reconocimiento", "No se pudo reconocer texto. El documento original se conservó sin cambios.")
                 return
+            if verify_before:
+                verify_dlg = OcrVerifyDialog(report, self)
+                if verify_dlg.exec() != QDialog.Accepted:
+                    ocr_doc.close()
+                    self.status_msg.setText("Resultado de OCR descartado tras verificación")
+                    return
             name = (os.path.splitext(os.path.basename(tab.path))[0] if tab.path else "documento") + "_OCR.pdf"
             self._add_tab("", ocr_doc, save_as_only=True, modified=True, suggested=name)
             message = f"OCR: {len(report['recognized'])} página(s) reconocidas."

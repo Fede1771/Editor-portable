@@ -56,6 +56,10 @@ def main() -> int:
     ico = root / "data/app_icon.ico"
     if ico.is_file():
         shutil.copy2(ico, bundle / "app_icon.ico")
+    (bundle / "portable.txt").write_text(
+        "Modo portátil activo: las preferencias se guardan en EditorPDFData\\settings.ini.\n",
+        encoding="utf-8",
+    )
     copy_legal_files(root.parent, bundle)
     print(f"Ejecutable generado: {exe}")
     if not args.no_zip:

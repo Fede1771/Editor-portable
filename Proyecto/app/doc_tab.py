@@ -349,55 +349,7 @@ class _DocSnapshot:
         self.cleanup()
 
 
-SVG_PAGES = """<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>
-<path d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'></path>
-<polyline points='14 2 14 8 20 8'></polyline>
-<line x1='16' y1='13' x2='8' y2='13'></line>
-<line x1='16' y1='17' x2='8' y2='17'></line>
-<line x1='10' y1='9' x2='8' y2='9'></line>
-</svg>"""
-
-SVG_BOOKMARKS = """<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>
-<path d='M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'></path>
-</svg>"""
-
-SVG_COMMENTS = """<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>
-<path d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'></path>
-</svg>"""
-
-SVG_ATTACHMENTS = """<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>
-<path d='M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48'></path>
-</svg>"""
-
-SVG_SIDEBAR = """<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>
-<rect x='3' y='3' width='18' height='18' rx='2'></rect>
-<line x1='9' y1='3' x2='9' y2='21'></line>
-<line x1='5' y1='7' x2='7' y2='7'></line>
-<line x1='5' y1='11' x2='7' y2='11'></line>
-<line x1='5' y1='15' x2='7' y2='15'></line>
-</svg>"""
-
-
-def _make_svg_icon(svg_xml: str) -> QIcon:
-    from PySide6.QtSvg import QSvgRenderer
-    from PySide6.QtCore import QByteArray
-    from PySide6.QtWidgets import QApplication
-
-    app = QApplication.instance()
-    normal_color = app.palette().windowText().color().name() if app else "#dcdcdc"
-    disabled_color = "#888888" if (app and app.palette().windowText().color().lightness() > 128) else "#aaaaaa"
-
-    icon = QIcon()
-    for c, mode in [(normal_color, QIcon.Normal), (disabled_color, QIcon.Disabled)]:
-        svg = svg_xml.replace("currentColor", c)
-        renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
-        pix = QPixmap(20, 20)
-        pix.fill(QColor(0, 0, 0, 0))
-        p = QPainter(pix)
-        renderer.render(p)
-        p.end()
-        icon.addPixmap(pix, mode)
-    return icon
+from .icons import lucide_icon
 
 
 class DocTab(QWidget):
@@ -411,6 +363,7 @@ class DocTab(QWidget):
         self.path = path
         self.doc = doc
         self.modified = False
+        self.requires_full_rewrite = False
         self.save_as_only = False
         self.suggested = "documento.pdf"
         self._auth_password: str | None = getattr(doc, "_editorpdf_password", None)
@@ -442,10 +395,10 @@ class DocTab(QWidget):
                 padding: 10px 4px;
             }
         """)
-        self.side.addTab(self.thumbs, _make_svg_icon(SVG_PAGES), "")
-        self.side.addTab(self.bookmarks, _make_svg_icon(SVG_BOOKMARKS), "")
-        self.side.addTab(self.comments, _make_svg_icon(SVG_COMMENTS), "")
-        self.side.addTab(self.attachments, _make_svg_icon(SVG_ATTACHMENTS), "")
+        self.side.addTab(self.thumbs, lucide_icon("layout-grid", 18), "")
+        self.side.addTab(self.bookmarks, lucide_icon("book-bookmark", 18), "")
+        self.side.addTab(self.comments, lucide_icon("message-square", 18), "")
+        self.side.addTab(self.attachments, lucide_icon("paperclip", 18), "")
         self.side.setTabToolTip(0, "Miniaturas de páginas")
         self.side.setTabToolTip(1, "Marcadores / Índice")
         self.side.setTabToolTip(2, "Comentarios y notas")
@@ -753,6 +706,9 @@ class DocTab(QWidget):
         self._source_bytes = None
         self._refresh(select, goto)
 
+    def mark_requires_full_rewrite(self) -> None:
+        self.requires_full_rewrite = True
+
     def undo(self):
         if self._undo:
             snap = self._undo.pop()
@@ -814,34 +770,41 @@ class DocTab(QWidget):
             self.thumbs.rebuild()
 
     # ---------------------------------------------------------------- guardar
-    def save(self, path: str | None = None):
+    def save(self, path: str | None = None, *, incremental: bool = False):
         """Guarda de forma segura (temporal único propio + reemplazo, preservando cifrado y firmas sin editar)."""
+        from .document_io import can_save_incrementally, save_pdf
+
         target = os.path.abspath(path or self.path)
-        target_dir = os.path.dirname(target) or "."
-        os.makedirs(target_dir, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(
-            prefix=f".{os.path.basename(target)}.",
-            suffix=".tmp",
-            dir=target_dir,
-        )
-        os.close(fd)
-        own_tmp = True
-        try:
-            if not self.modified and self._source_bytes is not None:
-                # H49: sin modificaciones, conservar representación binaria exacta (incluye /ByteRange firmados)
+        if not self.modified and self._source_bytes is not None:
+            # H49: sin modificaciones, conservar representación binaria exacta (incluye /ByteRange firmados)
+            target_dir = os.path.dirname(target) or "."
+            os.makedirs(target_dir, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(
+                prefix=f".{os.path.basename(target)}.",
+                suffix=".tmp",
+                dir=target_dir,
+            )
+            os.close(fd)
+            own_tmp = True
+            try:
                 with open(tmp, "wb") as fh:
                     fh.write(self._source_bytes)
-            else:
-                # H04: conservar la política de cifrado del documento al guardar
-                self.doc.save(tmp, garbage=3, deflate=True, encryption=fitz.PDF_ENCRYPT_KEEP)
-            os.replace(tmp, target)
-            own_tmp = False
-        finally:
-            if own_tmp and os.path.exists(tmp):
-                try:
-                    os.remove(tmp)
-                except OSError:
-                    pass
+                os.replace(tmp, target)
+                own_tmp = False
+            finally:
+                if own_tmp and os.path.exists(tmp):
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
+        elif incremental and can_save_incrementally(
+            self.doc, target, requires_full_rewrite=self.requires_full_rewrite
+        ):
+            save_pdf(self.doc, target, incremental=True)
+        else:
+            garbage_level = 4 if self.requires_full_rewrite else 3
+            save_pdf(self.doc, target, incremental=False, garbage=garbage_level, deflate=True)
+
         try:
             with open(target, "rb") as fh:
                 self._source_bytes = fh.read()
@@ -849,6 +812,7 @@ class DocTab(QWidget):
             pass
         self.path = path or self.path
         self.modified = False
+        self.requires_full_rewrite = False
         self.edited.emit()
 
     def close_document(self):

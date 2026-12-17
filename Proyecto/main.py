@@ -13,6 +13,10 @@ if __name__ == "__main__":
 warnings.filterwarnings("ignore", category=FutureWarning, module=r"fitz(\..*)?")
 warnings.filterwarnings("ignore", message=r".*The `fitz` API is deprecated.*", category=FutureWarning)
 
+if __name__ == "__main__" and len(sys.argv) >= 2 and sys.argv[1] == "cli":
+    from app.cli import run_cli
+    sys.exit(run_cli(sys.argv[2:]))
+
 # Soporte de Splash nativo de PyInstaller (se muestra en <50ms por el bootloader en C)
 try:
     import pyi_splash

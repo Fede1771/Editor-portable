@@ -333,7 +333,10 @@ class AttachmentWidget(QWidget):
             item.setData(0, Qt.UserRole, att)
 
             # V06: Icono genérico sin consultar rutas del PDF en el sistema de archivos ni red (SMB/UNC)
-            icon = self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon)
+            from .icons import lucide_icon
+            icon = lucide_icon("file", 16)
+            if icon.isNull():
+                icon = self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon)
             if not icon.isNull():
                 item.setIcon(0, icon)
 

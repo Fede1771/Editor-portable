@@ -551,6 +551,13 @@ class OcrDialog(_BaseDialog):
         self.form.addRow("Idioma del documento:", self.lang_combo)
         self.form.addRow("Resolución de escaneo:", self.dpi_combo)
 
+        self.chk_preprocess = QCheckBox("Mejorar escaneo antes de OCR (enderezar y limpiar fondo)")
+        self.chk_preprocess.setChecked(True)
+        self.chk_verify = QCheckBox("Revisar texto reconocido antes de aplicar")
+        self.chk_verify.setChecked(False)
+        self.outer.addWidget(self.chk_preprocess)
+        self.outer.addWidget(self.chk_verify)
+
         self.scope = PageScopeBox()
         self.scope.r_all.setChecked(True)
         self.outer.addWidget(self.scope)
@@ -561,6 +568,12 @@ class OcrDialog(_BaseDialog):
 
     def dpi(self) -> int:
         return self.dpi_combo.currentData()
+
+    def preprocess(self) -> bool:
+        return self.chk_preprocess.isChecked()
+
+    def verify_before_apply(self) -> bool:
+        return self.chk_verify.isChecked()
 
 
 class ConvertImagesDialog(_BaseDialog):
@@ -1114,6 +1127,247 @@ class ExpandTableDialog(_BaseDialog):
             "extend_borders": self.chk_borders.isChecked(),
             "expand_page": self.chk_expand_page.isChecked(),
         }
+
+
+class OcrVerifyDialog(QDialog):
+    """Permite revisar y corregir/copiar el texto reconocido por OCR antes de abrir la copia."""
+
+    def __init__(self, report: dict, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Verificar texto reconocido (OCR)")
+        self.resize(680, 500)
+        self._page_texts: dict[int, str] = {
+            int(k): str(v) for k, v in (report.get("page_texts") or {}).items()
+        }
+        lay = QVBoxLayout(self)
+
+        rec_pages = report.get("recognized") or []
+        failed = report.get("failed") or []
+        summary = f"Páginas reconocidas: {len(rec_pages)}"
+        if failed:
+            summary += f" · Sin texto reconocido: {', '.join(str(x.get('page')) for x in failed)}"
+        lbl = QLabel(summary)
+        lbl.setWordWrap(True)
+        lay.addWidget(lbl)
+
+        body = QHBoxLayout()
+        self.page_list = QListWidget()
+        self.page_list.setMaximumWidth(170)
+        self.text_view = QTextEdit()
+        self.text_view.setPlaceholderText("Texto reconocido en la página seleccionada…")
+        body.addWidget(self.page_list)
+        body.addWidget(self.text_view, 1)
+        lay.addLayout(body, 1)
+
+        for pno in rec_pages:
+            item = QListWidgetItem(f"Página {pno}")
+            item.setData(Qt.UserRole, int(pno))
+            self.page_list.addItem(item)
+
+        self._current_page: int | None = None
+        self.page_list.currentItemChanged.connect(self._on_page_selected)
+        if self.page_list.count() > 0:
+            self.page_list.setCurrentRow(0)
+
+        btns = QDialogButtonBox()
+        btn_accept = btns.addButton("Aplicar documento OCR", QDialogButtonBox.AcceptRole)
+        btn_cancel = btns.addButton("Descartar", QDialogButtonBox.RejectRole)
+        btn_accept.clicked.connect(self.accept)
+        btn_cancel.clicked.connect(self.reject)
+        lay.addWidget(btns)
+
+    def _on_page_selected(self, current: QListWidgetItem | None, _previous):
+        if self._current_page is not None:
+            self._page_texts[self._current_page] = self.text_view.toPlainText()
+        if current is None:
+            self._current_page = None
+            self.text_view.clear()
+            return
+        pno = int(current.data(Qt.UserRole))
+        self._current_page = pno
+        self.text_view.setPlainText(self._page_texts.get(pno, ""))
+
+
+class RedactionAuditDialog(QDialog):
+    """Muestra el resultado verificable de una auditoría post-censura y de metadatos."""
+
+    def __init__(self, report: dict, on_strip_metadata=None, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Auditoría de censura y metadatos")
+        self.resize(620, 440)
+        self._on_strip_metadata = on_strip_metadata
+        self._layout = QVBoxLayout(self)
+
+        status_txt = (
+            "Documento limpio según los criterios auditados."
+            if report.get("clean")
+            else "Se detectaron elementos a revisar antes de compartir."
+        )
+        self.lbl_status = QLabel(f"<b>{status_txt}</b><br>{report.get('summary', '')}")
+        self.lbl_status.setWordWrap(True)
+        self._layout.addWidget(self.lbl_status)
+
+        self.details = QTextEdit()
+        self.details.setReadOnly(True)
+        self.details.setPlainText(self._format_details(report))
+        self._layout.addWidget(self.details, 1)
+
+        row = QHBoxLayout()
+        self.btn_strip = QPushButton("Limpiar metadatos ahora")
+        self.btn_strip.setVisible(bool(on_strip_metadata and report.get("metadata_warnings")))
+        self.btn_strip.clicked.connect(self._strip_clicked)
+        row.addWidget(self.btn_strip)
+        row.addStretch(1)
+        btns = QDialogButtonBox(QDialogButtonBox.Close)
+        btns.rejected.connect(self.reject)
+        btns.accepted.connect(self.accept)
+        row.addWidget(btns)
+        self._layout.addLayout(row)
+
+    @staticmethod
+    def _format_details(report: dict) -> str:
+        lines: list[str] = [f"Páginas inspeccionadas: {report.get('page_count', 0)}", ""]
+        matches = report.get("remaining_matches") or []
+        lines.append(f"Coincidencias restantes en páginas: {len(matches)}")
+        for m in matches:
+            lines.append(f"  - Pág. {m['page']} [{m['kind']}]: «{m['query']}» ({m['count']}x)")
+        for label, key in (
+            ("Metadatos (/Info y XMP)", "metadata_warnings"),
+            ("Marcadores", "bookmark_warnings"),
+            ("Anotaciones y formularios", "annotation_warnings"),
+        ):
+            items = report.get(key) or []
+            lines.append("")
+            lines.append(f"{label}: {len(items)}")
+            for it in items:
+                lines.append(f"  - {it}")
+        atts = report.get("attachments") or []
+        lines.append("")
+        lines.append(f"Adjuntos embebidos: {len(atts)}")
+        for name in atts:
+            lines.append(f"  - {name}")
+        return "\n".join(lines)
+
+    def _strip_clicked(self):
+        if callable(self._on_strip_metadata):
+            updated = self._on_strip_metadata()
+            if isinstance(updated, dict):
+                self.details.setPlainText(self._format_details(updated))
+                self.btn_strip.setVisible(bool(updated.get("metadata_warnings")))
+                status_txt = (
+                    "Documento limpio según los criterios auditados."
+                    if updated.get("clean")
+                    else "Se detectaron elementos a revisar antes de compartir."
+                )
+                self.lbl_status.setText(f"<b>{status_txt}</b><br>{updated.get('summary', '')}")
+
+
+class ComparePdfDialog(QDialog):
+    """Compara dos archivos PDF página por página y permite exportar el informe."""
+
+    def __init__(self, current_path: str = "", parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Comparar versiones de PDF")
+        self.resize(740, 540)
+        self._last_result: dict | None = None
+
+        lay = QVBoxLayout(self)
+        form = QFormLayout()
+
+        self.edit_a = QLineEdit(current_path)
+        btn_a = QPushButton("Elegir…")
+        btn_a.clicked.connect(lambda: self._pick_file(self.edit_a))
+        row_a = QHBoxLayout()
+        row_a.addWidget(self.edit_a, 1)
+        row_a.addWidget(btn_a)
+        form.addRow("Documento base (A):", row_a)
+
+        self.edit_b = QLineEdit()
+        btn_b = QPushButton("Elegir…")
+        btn_b.clicked.connect(lambda: self._pick_file(self.edit_b))
+        row_b = QHBoxLayout()
+        row_b.addWidget(self.edit_b, 1)
+        row_b.addWidget(btn_b)
+        form.addRow("Documento a comparar (B):", row_b)
+
+        self.chk_visual = QCheckBox("Incluir comparación visual por píxeles (72 DPI)")
+        form.addRow("", self.chk_visual)
+        lay.addLayout(form)
+
+        actions_row = QHBoxLayout()
+        self.btn_run = QPushButton("Comparar ahora")
+        self.btn_run.clicked.connect(self._run_compare)
+        self.btn_export = QPushButton("Exportar informe…")
+        self.btn_export.setEnabled(False)
+        self.btn_export.clicked.connect(self._export_report)
+        actions_row.addWidget(self.btn_run)
+        actions_row.addWidget(self.btn_export)
+        actions_row.addStretch(1)
+        lay.addLayout(actions_row)
+
+        self.lbl_summary = QLabel("Seleccioná ambos archivos PDF para ver las diferencias.")
+        self.lbl_summary.setWordWrap(True)
+        lay.addWidget(self.lbl_summary)
+
+        self.output = QTextEdit()
+        self.output.setReadOnly(True)
+        lay.addWidget(self.output, 1)
+
+        btns = QDialogButtonBox(QDialogButtonBox.Close)
+        btns.rejected.connect(self.reject)
+        btns.accepted.connect(self.accept)
+        lay.addWidget(btns)
+
+    def _pick_file(self, target_edit: QLineEdit):
+        start_dir = os.path.dirname(target_edit.text()) if target_edit.text() else ""
+        path, _ = QFileDialog.getOpenFileName(self, "Seleccionar PDF", start_dir, "Documentos PDF (*.pdf)")
+        if path:
+            target_edit.setText(path)
+
+    def _run_compare(self):
+        from .compare import compare_pdfs, format_compare_report
+
+        pa = self.edit_a.text().strip()
+        pb = self.edit_b.text().strip()
+        if not pa or not pb or not os.path.isfile(pa) or not os.path.isfile(pb):
+            QMessageBox.warning(self, "Archivos requeridos", "Indicá dos archivos PDF existentes para comparar.")
+            return
+        try:
+            res = compare_pdfs(pa, pb, include_visual=self.chk_visual.isChecked())
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.critical(self, "Error al comparar", str(exc))
+            return
+        self._last_result = res
+        self.btn_export.setEnabled(True)
+        if res["are_equal"]:
+            self.lbl_summary.setText("Los dos documentos tienen el mismo contenido textual y metadatos.")
+        else:
+            self.lbl_summary.setText(
+                f"Idénticas: {res['identical_pages']} · Modificadas: {res['modified_pages']} · "
+                f"Agregadas: {res['added_pages']} · Eliminadas: {res['removed_pages']}"
+            )
+        self.output.setPlainText(format_compare_report(res))
+
+    def _export_report(self):
+        if not self._last_result:
+            return
+        import json
+        from .compare import format_compare_report
+
+        path, selected_filter = QFileDialog.getSaveFileName(
+            self,
+            "Exportar informe de comparación",
+            "comparacion_pdf.txt",
+            "Texto plano (*.txt);;JSON (*.json)",
+        )
+        if not path:
+            return
+        if path.lower().endswith(".json") or "JSON" in selected_filter:
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(self._last_result, fh, ensure_ascii=False, indent=2)
+        else:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(format_compare_report(self._last_result))
 
 
 

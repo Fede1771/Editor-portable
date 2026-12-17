@@ -114,12 +114,101 @@ def _replace_recognized_content(doc: fitz.Document, pno: int, recognized: fitz.D
         raise _OCRPreservationError(f"No se pudo conservar la estructura de la página {pno + 1}: {exc}") from exc
 
 
+def _estimate_skew_angle(gray) -> float:
+    """Estima la inclinación dominante de texto/líneas en grados dentro de [-12, 12]."""
+    import cv2
+    import numpy as np
+
+    _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (15, 3))
+    dilated = cv2.dilate(thresh, kernel, iterations=1)
+    coords = np.column_stack(np.where(dilated > 0))
+    if len(coords) < 40:
+        return 0.0
+    # minAreaRect usa (x, y) = (col, row)
+    pts = coords[:, ::-1].astype(np.float32)
+    rect = cv2.minAreaRect(pts)
+    angle = float(rect[2])
+    if angle < -45.0:
+        angle = 90.0 + angle
+    elif angle > 45.0:
+        angle = angle - 90.0
+    if abs(angle) > 12.0 or abs(angle) < 0.35:
+        return 0.0
+    return angle
+
+
+def preprocess_scan_pixmap(
+    pix: fitz.Pixmap,
+    *,
+    deskew: bool = True,
+    clean_background: bool = True,
+    despeckle: bool = True,
+) -> tuple[fitz.Pixmap, dict[str, object]]:
+    """Preprocesa un pixmap escaneado (deskew, limpieza de fondo y despeckle) antes del OCR."""
+    info: dict[str, object] = {
+        "applied": False,
+        "skew_angle": 0.0,
+        "cleaned_background": False,
+        "despeckled": False,
+    }
+    try:
+        import cv2
+        import numpy as np
+    except Exception:
+        return pix, info
+
+    if pix.width < 16 or pix.height < 16:
+        return pix, info
+
+    src_pix = pix if pix.n in (1, 3) and not pix.alpha else fitz.Pixmap(fitz.csRGB, pix)
+    arr = np.frombuffer(src_pix.samples, dtype=np.uint8).reshape(src_pix.height, src_pix.width, src_pix.n)
+    if src_pix.n == 1:
+        gray = arr[:, :, 0].copy()
+    else:
+        gray = cv2.cvtColor(arr, cv2.COLOR_RGB2GRAY)
+
+    if despeckle:
+        gray = cv2.medianBlur(gray, 3)
+        info["despeckled"] = True
+
+    if clean_background:
+        k = max(21, (min(src_pix.width, src_pix.height) // 24) | 1)
+        k = min(k, 101)
+        bg = cv2.GaussianBlur(gray, (k, k), 0)
+        bg = np.maximum(bg, 1)
+        normalized = np.clip((gray.astype(np.float32) / bg.astype(np.float32)) * 255.0, 0, 255).astype(np.uint8)
+        gray = normalized
+        info["cleaned_background"] = True
+
+    if deskew:
+        angle = _estimate_skew_angle(gray)
+        if abs(angle) >= 0.35:
+            h, w = gray.shape[:2]
+            mat = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, 1.0)
+            gray = cv2.warpAffine(
+                gray,
+                mat,
+                (w, h),
+                flags=cv2.INTER_CUBIC,
+                borderMode=cv2.BORDER_CONSTANT,
+                borderValue=255,
+            )
+            info["skew_angle"] = round(angle, 2)
+
+    rgb = cv2.cvtColor(gray, cv2.COLOR_GRAY2RGB)
+    out_pix = fitz.Pixmap(fitz.csRGB, src_pix.width, src_pix.height, rgb.tobytes(), False)
+    info["applied"] = True
+    return out_pix, info
+
+
 def ocr_document(
     doc: fitz.Document,
     language: str = "spa",
     dpi: int = 300,
     pages: Sequence[int] | None = None,
     progress_callback: Callable[[int, int], bool] | None = None,
+    preprocess: bool = False,
 ) -> fitz.Document:
     """Aplica OCR sobre las páginas indicadas y devuelve un nuevo documento con texto buscable (H31, V03)."""
     from .document_io import clone_pdf
@@ -138,12 +227,18 @@ def ocr_document(
         "failed": [],
         "fallback_language": [],
         "unpreserved_elements": unpreserved,
+        "preprocessed_pages": {},
+        "page_texts": {},
     }
     try:
         for idx, pno in enumerate(target_pages):
             if progress_callback and not progress_callback(idx + 1, total):
                 raise InterruptedError("Operación de OCR cancelada por el usuario.")
             pix = render_bounded_pixmap(doc[pno], dpi=dpi, alpha=False)
+            if preprocess:
+                pix, pre_info = preprocess_scan_pixmap(pix)
+                if pre_info.get("applied"):
+                    report["preprocessed_pages"][pno + 1] = pre_info
             languages = [language]
             if language != "eng" and os.path.isfile(os.path.join(TESSDATA_DIR, "eng.traineddata")):
                 languages.append("eng")
@@ -153,9 +248,12 @@ def ocr_document(
                 try:
                     data = pix.pdfocr_tobytes(language=candidate, tessdata=TESSDATA_DIR)
                     with fitz.open("pdf", data) as recognized:
-                        if not any(p.get_text().strip() for p in recognized):
+                        texts = [p.get_text() for p in recognized]
+                        joined = "\n".join(t.strip() for t in texts if t.strip())
+                        if not joined:
                             raise ValueError("El motor no reconoció texto en esta página.")
                         _replace_recognized_content(out_doc, pno, recognized)
+                        report["page_texts"][pno + 1] = joined
                     report["recognized"].append(pno + 1)
                     if candidate != language:
                         report["fallback_language"].append(pno + 1)

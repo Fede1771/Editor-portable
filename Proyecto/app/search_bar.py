@@ -75,20 +75,22 @@ class FloatingSearchBar(QFrame):
         self.lbl_count = QLabel("")
         self.lbl_count.setAlignment(Qt.AlignCenter)
 
+        from .icons import lucide_icon
+
         self.btn_prev = QToolButton()
-        self.btn_prev.setIcon(self.style().standardIcon(QStyle.SP_ArrowUp))
+        self.btn_prev.setIcon(lucide_icon("chevron-up", 16))
         self.btn_prev.setAccessibleName("Coincidencia anterior")
         self.btn_prev.setToolTip("Buscar anterior (Shift+F3)")
         self.btn_prev.clicked.connect(self.findPrev.emit)
 
         self.btn_next = QToolButton()
-        self.btn_next.setIcon(self.style().standardIcon(QStyle.SP_ArrowDown))
+        self.btn_next.setIcon(lucide_icon("chevron-down", 16))
         self.btn_next.setAccessibleName("Coincidencia siguiente")
         self.btn_next.setToolTip("Buscar siguiente (F3 o Enter)")
         self.btn_next.clicked.connect(self.findNext.emit)
 
         self.btn_close = QToolButton()
-        self.btn_close.setIcon(self.style().standardIcon(QStyle.SP_TitleBarCloseButton))
+        self.btn_close.setIcon(lucide_icon("x", 16))
         self.btn_close.setAccessibleName("Cerrar búsqueda")
         self.btn_close.setToolTip("Cerrar búsqueda (Esc)")
         self.btn_close.clicked.connect(self.hide_bar)
