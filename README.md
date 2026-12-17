@@ -21,7 +21,7 @@
 
 - [Descripción y contexto](#descripción-y-contexto)
   - [Novedades de la versión 2.1.7](#novedades-de-la-versión-217)
-  - [Comparativa frente a alternativas](#comparativa-frente-a-alternativas)
+  - [Comparativa frente a otros softwares](#comparativa-frente-a-otros-softwares)
 - [Guía de usuario](#guía-de-usuario)
   - [Inicio rápido](#inicio-rápido)
   - [Interfaz de barra compacta](#interfaz-de-barra-compacta)
@@ -53,16 +53,21 @@ Descargá el paquete oficial desde [el último release en GitHub](https://github
 - **Edición vectorial de tablas más robusta:** composición plana de Form XObjects (profundidad 1) que mantiene rendimiento lineal tras múltiples inserciones seguidas de filas o columnas, soporte para encabezados con relleno sin trazo y bordes finos rellenos (HTML a PDF), fusión de regiones contiguas, tolerancia sub-punto y ampliación confirmable de página cuando falta espacio al pie.
 - **Interfaz nativa y accesibilidad:** lista de recientes navegable por teclado, menús contextuales y alertas de seguridad adaptados a modo claro y oscuro de Windows (`QPalette`), anillos de foco consistentes e iconografía SVG limpia sin emojis decorativos.
 
-### Comparativa frente a alternativas
+### Comparativa frente a otros softwares
 
-| Característica | Editor PDF Portable | Servicios web en la nube | Suites comerciales tradicionales |
-| --- | --- | --- | --- |
-| **Privacidad y confidencialidad** | **100 % local:** ningún documento se sube a servidores externos. | Requieren subir archivos a servidores de terceros. | Suelen pedir inicio de sesión, telemetría o sincronización en la nube. |
-| **Permisos e instalación** | **Portable sin UAC:** funciona desde cualquier carpeta o USB sin permisos de administrador. | Depende de conexión constante y subida/bajada de archivos pesados. | Instaladores de cientos de MB o varios GB que exigen permisos de administrador. |
-| **Edición de tablas** | **Motor vectorial interactivo:** inserta/elimina filas y columnas, ajusta altura en mm y estira bordes sin rasterizar. | Rara vez editan grillas o degradan la estructura vectorial. | Edición rígida o mediante recreaciones que alteran la maquetación. |
-| **Combinar archivos** | **Nativo y sin límites:** unifica PDFs e imágenes con reordenamiento visual e índice automático. | Cuotas diarias, límites de tamaño o marcas de agua en planes gratuitos. | Bloqueado detrás de licencias o suscripciones de pago. |
-| **OCR offline** | **Incluido en local:** modelos `spa` y `eng` empaquetados, sin internet ni colas. | Sujeto a colas remotas y límites de páginas. | Suele requerir módulos adicionales o planes profesionales. |
-| **Modelo y costo** | **Gratuito y código abierto (`AGPL-3.0-only`):** sin cuentas, anuncios ni marcas de agua. | *Freemium* con límites frecuentes y muros de pago. | Suscripciones recurrentes de alto costo. |
+| Característica | Editor PDF Portable | Adobe Acrobat / Foxit | PDF-XChange Editor | LibreOffice Draw | iLovePDF / Smallpdf |
+| --- | --- | --- | --- | --- | --- |
+| **Privacidad y conexión** | **100 % local**, sin cuentas ni nube | Local; suele promover cuenta, telemetría y nube | Local (sin cuenta obligatoria) | 100 % local | En la nube (sube los archivos a servidores externos) |
+| **Instalación y permisos (UAC)** | **Portable sin UAC** (ZIP / USB) | Instalador pesado (requiere admin) | Instalador estándar o portable oficial | Suite completa pesada (o PortableApps) | Sin instalación (requiere navegador e internet) |
+| **Edición de texto in situ** | Directa con blindaje geométrico y vectores intactos | Completa (de pago) | Completa (funciones avanzadas bajo licencia) | Importa como dibujo (puede alterar fuentes y diseño) | Básica en navegador (limitada gratis) |
+| **Edición vectorial de tablas** | **Nativa** (filas/columnas, alto en mm, sin rasterizar) | Limitada o rígida (de pago) | Edición de objetos, sin redimensionado dedicado de grillas | Reconversión de líneas y cajas sueltas | No disponible |
+| **Combinar PDFs e imágenes** | Nativo y sin límites, con marcadores | Completo (de pago) | Disponible (funciones Pro con licencia) | Manual página por página | Cuotas diarias y límite de tamaño gratis |
+| **OCR offline (`spa` / `eng`)** | Incluido offline (Tesseract `spa`/`eng`) | Incluido en planes pagos | Básico gratis; motor mejorado de pago | No incluido | En la nube y limitado en plan gratis |
+| **Censura real de contenido** | Incluida (`R`) y búsqueda de patrones | Incluida en versiones Pro | Licencia Pro (marca de agua en gratis) | Solo borrado manual de objetos | Limitada / de pago |
+| **Costo y licencia** | Gratis y abierto (`AGPL-3.0-only`) | Suscripción paga | *Freemium* (funciones Pro con marca de agua) | Gratis y abierto (`MPL-2.0`) | *Freemium* con suscripción mensual |
+
+> [!NOTE]
+> La comparativa resume el enfoque típico de cada herramienta en Windows; las prestaciones exactas pueden variar según edición, versión o plan contratado.
 
 ## Guía de usuario
 ---
