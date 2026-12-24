@@ -1,0 +1,47 @@
+name: Verify and package Editor PDF
+on:
+  push:
+    branches: [main]
+    tags: ['2.*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          architecture: x64
+          cache: pip
+          cache-dependency-path: Proyecto/requirements/requirements.lock
+      - run: python -m pip install -r Proyecto/requirements/requirements.lock
+      - name: Run tests
+        working-directory: Proyecto
+        run: python -B -m pytest -q -p no:cacheprovider
+      - name: Build portable ZIP
+        run: python -B Proyecto/scripts/build_portable.py
+      - name: Check packaged executable
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath 'Programa/EditorPDFPortable/EditorPDFPortable.exe' -ArgumentList '--self-test', 'Proyecto/build/verificacion-release' -Wait -PassThru -WindowStyle Hidden
+          if ($p.ExitCode -ne 0) { throw "Self-test failed: $($p.ExitCode)" }
+          $result = Get-Content 'Proyecto/build/verificacion-release/self_test_result.json' -Raw | ConvertFrom-Json
+          if (-not $result.ok) { throw 'Packaged executable self-test did not pass' }
+          $hash = (Get-FileHash 'Programa/EditorPDFPortable.zip' -Algorithm SHA256).Hash.ToLower()
+          "$hash  EditorPDFPortable.zip" | Set-Content 'Programa/EditorPDFPortable.zip.sha256' -Encoding ascii
+      - name: Publish verified release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -ne '2.2.1') { throw "Unexpected tag $tag" }
+          gh release create $tag Programa/EditorPDFPortable.zip Programa/EditorPDFPortable.zip.sha256 --title "Editor PDF Portable $tag" --notes-file "docs/releases/$tag.md" --latest
