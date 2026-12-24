@@ -11,11 +11,13 @@ from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QMainWindow, QWidget
 
-from app import background, creation, ocr
-from app.doc_tab import DocTab
-from app.main_window import MainWindow
-from app.selection_popup import TextSelectionPopup
-from app.viewer import MODE_SINGLE, PdfView, TOOL_HIGHLIGHT, TOOL_SELECT
+from app.Infraestructura import background
+from app.Documentos import creation
+from app.OCR import ocr
+from app.Interfaz.doc_tab import DocTab
+from app.Interfaz.main_window import MainWindow
+from app.Interfaz.selection_popup import TextSelectionPopup
+from app.Interfaz.viewer import MODE_SINGLE, PdfView, TOOL_HIGHLIGHT, TOOL_SELECT
 
 
 # ---------------------------------------------------------------------------
@@ -154,7 +156,7 @@ def test_h35_shift_h_highlights_active_selection_instead_of_clearing(qapp, no_di
 # ---------------------------------------------------------------------------
 def test_h36_viewer_cache_respects_byte_budget(qapp, monkeypatch):
     """H36: El caché de pixmaps de PdfView no debe superar MAX_CACHE_BYTES."""
-    import app.viewer as viewer_mod
+    import app.Interfaz.viewer as viewer_mod
 
     monkeypatch.setattr(viewer_mod, "MAX_CACHE_BYTES", 2 * 1024 * 1024)  # 2 MB para la prueba
     doc = fitz.open()

@@ -7,7 +7,7 @@ import fitz
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
-from app.main_window import MainWindow
+from app.Interfaz.main_window import MainWindow
 
 
 def test_thumbnail_alignment_single_and_multi_page(qapp):

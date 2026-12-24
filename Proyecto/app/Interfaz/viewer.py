@@ -293,7 +293,7 @@ class PdfView(QAbstractScrollArea):
 
     def _copy_selection(self):
         if self._selected_text:
-            from .privacy import copy_to_clipboard
+            from ..Seguridad.privacy import copy_to_clipboard
             copy_to_clipboard(self._selected_text)
             self.textSelected.emit(self._selected_text)
         self.popup.hide()
@@ -343,7 +343,7 @@ class PdfView(QAbstractScrollArea):
 
     def _table_at(self, pno, pt):
         if pno not in self._tables_cache:
-            from .operations import detect_tables_on_page
+            from ..Documentos.operations import detect_tables_on_page
             self._tables_cache[pno] = detect_tables_on_page(self.doc[pno])
         for table in self._tables_cache[pno]:
             bounds = fitz.Rect(table["bbox"])
@@ -361,7 +361,7 @@ class PdfView(QAbstractScrollArea):
         if self._tool not in (TOOL_TABLE, TOOL_SELECT) or self._rotation or self.doc[pno].rotation:
             self.close_table_toolbar()
             return
-        from .operations import detect_tables_on_page
+        from ..Documentos.operations import detect_tables_on_page
         if tables is not None:
             self._tables_cache[pno] = tables
         elif pno not in self._tables_cache:

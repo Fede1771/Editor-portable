@@ -5,7 +5,10 @@ import pymupdf as fitz
 import pytest
 from pypdf import PdfReader
 
-from app import content_ops as content, forms, ocr, viewer
+from app.Documentos import content_ops as content
+from app.Documentos import forms
+from app.OCR import ocr
+from app.Interfaz import viewer
 
 
 def document(pages=1):
@@ -312,7 +315,7 @@ def test_a01_utf16_stream_and_inspection_failure_are_not_ignored(monkeypatch):
 
 
 def test_a05_exported_png_carries_requested_resolution(tmp_path):
-    from app.conversion import convert_to_images
+    from app.Documentos.conversion import convert_to_images
     doc = document()
     path = convert_to_images(doc, str(tmp_path), dpi=150)[0]
     pix = fitz.Pixmap(path)

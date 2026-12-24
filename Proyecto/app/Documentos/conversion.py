@@ -35,7 +35,7 @@ def _atomic_write_target(
         os.replace(temp_path, target)
     finally:
         if os.path.exists(temp_path):
-            from .privacy import secure_wipe_file
+            from ..Seguridad.privacy import secure_wipe_file
             secure_wipe_file(temp_path)
 
 
@@ -47,7 +47,7 @@ def convert_to_images(
     pages: Sequence[int] | None = None,
 ) -> list[str]:
     """Exporta las páginas del PDF como imágenes de alta resolución sin sobrescribir archivos existentes (H28, V08)."""
-    from .viewer import render_bounded_pixmap
+    from ..Interfaz.viewer import render_bounded_pixmap
 
     os.makedirs(out_dir, exist_ok=True)
     target_pages = list(pages) if pages is not None else list(range(doc.page_count))

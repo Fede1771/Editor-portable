@@ -20,8 +20,8 @@ def _emit(payload: Any, as_json: bool, text_fallback: str | None = None) -> None
 
 
 def _cmd_info(args: argparse.Namespace) -> int:
-    from .document_io import detect_digital_signatures
-    from .security import has_xfa
+    from ..Documentos.document_io import detect_digital_signatures
+    from ..Seguridad.security import has_xfa
 
     path = os.path.abspath(args.pdf)
     with fitz.open(path) as doc:
@@ -49,7 +49,7 @@ def _cmd_info(args: argparse.Namespace) -> int:
 
 
 def _cmd_audit(args: argparse.Namespace) -> int:
-    from .redaction_audit import audit_redacted_pdf
+    from ..Seguridad.redaction_audit import audit_redacted_pdf
 
     report = audit_redacted_pdf(
         args.pdf,
@@ -62,8 +62,8 @@ def _cmd_audit(args: argparse.Namespace) -> int:
 
 
 def _cmd_ocr(args: argparse.Namespace) -> int:
-    from .document_io import save_pdf
-    from .ocr import ocr_document
+    from ..Documentos.document_io import save_pdf
+    from ..OCR.ocr import ocr_document
 
     with fitz.open(args.pdf) as doc:
         if doc.needs_pass:
@@ -92,7 +92,7 @@ def _cmd_ocr(args: argparse.Namespace) -> int:
 
 
 def _cmd_compress(args: argparse.Namespace) -> int:
-    from .optimizer import optimize_document
+    from ..Documentos.optimizer import optimize_document
 
     with fitz.open(args.pdf) as doc:
         if doc.needs_pass:
@@ -117,8 +117,8 @@ def _cmd_compress(args: argparse.Namespace) -> int:
 
 
 def _cmd_combine(args: argparse.Namespace) -> int:
-    from . import creation
-    from .document_io import save_pdf
+    from ..Documentos import creation
+    from ..Documentos.document_io import save_pdf
 
     img_mode = "image" if args.mode == "original" else args.mode
     doc = creation.build_pdf(args.inputs, image_mode=img_mode, bookmarks=not args.no_bookmarks)
@@ -133,7 +133,7 @@ def _cmd_combine(args: argparse.Namespace) -> int:
 
 
 def _cmd_compare(args: argparse.Namespace) -> int:
-    from .compare import compare_pdfs, format_compare_report
+    from ..Documentos.compare import compare_pdfs, format_compare_report
 
     result = compare_pdfs(
         args.pdf_a,
@@ -147,10 +147,10 @@ def _cmd_compare(args: argparse.Namespace) -> int:
 
 
 def _cmd_batch(args: argparse.Namespace) -> int:
-    from .document_io import save_pdf
-    from .ocr import ocr_document
-    from .optimizer import optimize_document
-    from .redaction_audit import audit_redacted_pdf
+    from ..Documentos.document_io import save_pdf
+    from ..OCR.ocr import ocr_document
+    from ..Documentos.optimizer import optimize_document
+    from ..Seguridad.redaction_audit import audit_redacted_pdf
 
     in_dir = os.path.abspath(args.dir)
     if not os.path.isdir(in_dir):

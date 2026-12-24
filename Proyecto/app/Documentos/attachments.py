@@ -333,7 +333,7 @@ class AttachmentWidget(QWidget):
             item.setData(0, Qt.UserRole, att)
 
             # V06: Icono genérico sin consultar rutas del PDF en el sistema de archivos ni red (SMB/UNC)
-            from .icons import lucide_icon
+            from ..Interfaz.icons import lucide_icon
             icon = lucide_icon("file", 16)
             if icon.isNull():
                 icon = self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon)
@@ -446,7 +446,7 @@ class AttachmentWidget(QWidget):
             if classify_attachment(safe_name) != KIND_PASSIVE:
                 raise ValueError("El tipo de archivo no está habilitado para apertura directa.")
 
-            from .privacy import TempManager
+            from ..Seguridad.privacy import TempManager
             temp_dir = TempManager.create_temp_dir(prefix="pdf_attachment_")
             temp_path = contained_path(temp_dir, safe_name)
             self._write_extracted_file(temp_path, data)
@@ -539,7 +539,7 @@ class AttachmentWidget(QWidget):
                 def _open_ext():
                     try:
                         d = get_attachment_bytes(self.doc, att)
-                        from .privacy import TempManager
+                        from ..Seguridad.privacy import TempManager
                         td = TempManager.create_temp_dir(prefix="pdf_attachment_")
                         tp = contained_path(td, fn)
                         self._write_extracted_file(tp, d)

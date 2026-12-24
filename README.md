@@ -98,7 +98,7 @@ Para maximizar el área útil de lectura, la ventana reemplaza las cintas altas 
 
 ### Edición vectorial de tablas
 
-El motor `app/table_edit.py` modifica grillas vectoriales existentes sin rasterizar la página a imagen ni alterar la identidad del objeto `Page`. Utiliza composición vectorial plana de profundidad 1, fusión de regiones contiguas y detección de encabezados rellenos sin trazo y bordes finos rellenos (típicos de HTML a PDF).
+El motor `app/Documentos/table_edit.py` modifica grillas vectoriales existentes sin rasterizar la página a imagen ni alterar la identidad del objeto `Page`. Utiliza composición vectorial plana de profundidad 1, fusión de regiones contiguas y detección de encabezados rellenos sin trazo y bordes finos rellenos (típicos de HTML a PDF).
 
 ```mermaid
 flowchart LR
@@ -124,7 +124,7 @@ flowchart LR
 | Área | Capacidades principales |
 | --- | --- |
 | **Lectura y navegación** | Apertura predeterminada en ajuste a página (`FIT_PAGE`), vista continua, simple o doble enfrentada, zoom con `Ctrl + 1`, `Ctrl + 2` y `Ctrl + rueda`, miniaturas SVG, rotación visual de 90°, búsqueda con resaltado (`Ctrl + F`) y preservación exacta de la posición de lectura al editar o deshacer. |
-| **Edición de texto in situ** | Motor `app/content_ops.py` con blindaje geométrico que delimita el área de redacción (`redact_rect`) frente a renglones vecinos para evitar recortar letras adyacentes, preservación total de vectores (`PDF_REDACT_LINE_ART_NONE`), muestreo automático de tipografía y fondo sin estampar marcos negros espurios, creación de cuadros nuevos y barra flotante al seleccionar texto (Copiar `Ctrl + C`, Editar, Resaltar `Shift + H`, Subrayar `Shift + U`, Tachar `Shift + S`). |
+| **Edición de texto in situ** | Motor `app/Documentos/content_ops.py` con blindaje geométrico que delimita el área de redacción (`redact_rect`) frente a renglones vecinos para evitar recortar letras adyacentes, preservación total de vectores (`PDF_REDACT_LINE_ART_NONE`), muestreo automático de tipografía y fondo sin estampar marcos negros espurios, creación de cuadros nuevos y barra flotante al seleccionar texto (Copiar `Ctrl + C`, Editar, Resaltar `Shift + H`, Subrayar `Shift + U`, Tachar `Shift + S`). |
 | **Organización de páginas** | Arrastrar y soltar miniaturas para reordenar, rotar permanentemente, duplicar, extraer páginas seleccionadas, insertar páginas en blanco y agregar numeración automática, encabezados, pies de página o marcas de agua. |
 | **Anotaciones y formularios** | Resaltado, subrayado, tachado, lápiz libre (`P`), notas adhesivas, completado de formularios interactivos AcroForms (texto, casillas, opciones, listas) y aplanado definitivo dentro del contenido gráfico. |
 | **OCR offline** | Digitalización local de documentos escaneados o imágenes a PDF buscable en español (`spa`) e inglés (`eng`) usando los modelos empaquetados en `Proyecto/data/tessdata/`, sin conexión externa. |

@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, Signal
-from .settings_store import app_settings
+from ..Infraestructura.settings_store import app_settings
 from .visual_style import muted_text
 from PySide6.QtGui import QCursor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
@@ -27,7 +27,7 @@ MAX_RECENT_FILES = 8
 
 
 def get_recent_files() -> list[str]:
-    from .privacy import is_private_mode
+    from ..Seguridad.privacy import is_private_mode
     if is_private_mode():
         return []
     settings = app_settings()
@@ -40,7 +40,7 @@ def get_recent_files() -> list[str]:
 
 
 def add_recent_file(file_path: str) -> None:
-    from .privacy import is_private_mode
+    from ..Seguridad.privacy import is_private_mode
     if is_private_mode():
         return
     if not file_path or not os.path.exists(file_path):

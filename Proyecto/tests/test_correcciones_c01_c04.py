@@ -6,8 +6,10 @@ import pytest
 from pypdf import PdfReader
 from pypdf.generic import NameObject
 
-from app import content_ops, forms, security
-from app.dialogs import FillFormsDialog
+from app.Documentos import content_ops
+from app.Documentos import forms
+from app.Seguridad import security
+from app.Interfaz.dialogs import FillFormsDialog
 
 
 def document(pages=1):

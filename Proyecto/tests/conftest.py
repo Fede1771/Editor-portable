@@ -52,7 +52,7 @@ def qapp():
 
 @pytest.fixture(autouse=True)
 def _reset_private_mode():
-    from app import privacy
+    from app.Seguridad import privacy
     privacy._SESSION_PRIVATE_MODE = False
     yield
     privacy._SESSION_PRIVATE_MODE = False

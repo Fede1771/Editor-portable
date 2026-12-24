@@ -1,5 +1,5 @@
 import pymupdf as fitz
-from app.content_ops import find_text_block_at, replace_text_block
+from app.Documentos.content_ops import find_text_block_at, replace_text_block
 
 
 def test_edit_text_never_erases_adjacent_lines_or_draws_border():

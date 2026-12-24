@@ -21,7 +21,14 @@ if not os.environ.get("EDITORPDF_SETTINGS_DIR"):
     os.environ["EDITORPDF_SETTINGS_DIR"] = _tempfile.mkdtemp(prefix="editorpdf_test_settings_")
 
 import pymupdf as fitz
-from app import operations, creation, content_ops, ocr, conversion, optimizer, annotations, forms
+from app.Documentos import operations
+from app.Documentos import creation
+from app.Documentos import content_ops
+from app.OCR import ocr
+from app.Documentos import conversion
+from app.Documentos import optimizer
+from app.Documentos import annotations
+from app.Documentos import forms
 
 def main(output_root: Path | None = None):
     print("=== INICIANDO SUITE DE PRUEBAS DE EDITOR PDF ===")
@@ -206,7 +213,7 @@ def main(output_root: Path | None = None):
 
     # 9. Archivos adjuntos embebidos (Attachments)
     print("[9/10] Probando gestión de archivos adjuntos embebidos...")
-    from app import attachments as att_mod
+    from app.Documentos import attachments as att_mod
     doc = fitz.open()
     doc.new_page()
     doc.embfile_add("adjunto_test.txt", b"Contenido de prueba embebido", filename="adjunto_test.txt", ufilename="adjunto_test.txt", desc="Archivo de prueba")
@@ -223,7 +230,7 @@ def main(output_root: Path | None = None):
 
     # 10. Módulo de Seguridad y Anti-Phishing
     print("[10/10] Probando módulo de seguridad, sanitización y anti-phishing...")
-    from app import security as sec_mod
+    from app.Seguridad import security as sec_mod
     doc = fitz.open()
     doc.new_page()
     doc.set_metadata({"author": "Usuario Privado", "creator": "App Interna", "title": "Confidencial"})
@@ -259,7 +266,7 @@ def main(output_root: Path | None = None):
 
     # 11. Snapshots de memoria y vuelco a disco para Undo/Redo
     print("[11/11] Probando snapshots de memoria y volcado a disco en Undo/Redo...")
-    from app.doc_tab import _DocSnapshot
+    from app.Interfaz.doc_tab import _DocSnapshot
     # Prueba en memoria (<15MB)
     small_data = b"%PDF-1.4 test data in memory"
     snap_mem = _DocSnapshot(small_data)
@@ -289,7 +296,7 @@ def main(output_root: Path | None = None):
     from PySide6.QtCore import Qt, QPointF
     from PySide6.QtGui import QKeyEvent
     app = QApplication.instance() or QApplication(sys.argv)
-    from app.viewer import PdfView, TOOL_SELECT
+    from app.Interfaz.viewer import PdfView, TOOL_SELECT
 
     test_doc = fitz.open(str(pdf_path))
     view = PdfView(test_doc)
@@ -305,9 +312,9 @@ def main(output_root: Path | None = None):
 
     # 13. Privacidad Cero Huella y Compresión Inteligente
     print("[13/13] Probando Cero Huella (TempManager) y perfiles de Compresión...")
-    from app.privacy import TempManager, is_private_mode, set_private_mode
-    from app.optimizer import optimize_document, PROFILES, PROFILE_EMAIL
-    from app.dialogs import CompressPdfDialog
+    from app.Seguridad.privacy import TempManager, is_private_mode, set_private_mode
+    from app.Documentos.optimizer import optimize_document, PROFILES, PROFILE_EMAIL
+    from app.Interfaz.dialogs import CompressPdfDialog
 
     # Prueba TempManager: creación segura y destrucción con zero-wipe
     tmp_path = TempManager.create_temp_file(prefix="test_wipe_", suffix=".dat", content=b"SECRET_DATA_12345")
@@ -352,7 +359,7 @@ def main(output_root: Path | None = None):
     print("  -> Cero Huella (TempManager) y Compresión Inteligente OK")
 
     print("[14/14] Probando robustez avanzada post-auditoría (anti-traversal, formula injection, firmas)...")
-    from app.attachments import sanitize_attachment_name
+    from app.Documentos.attachments import sanitize_attachment_name
     assert sanitize_attachment_name("../../evil.exe") == "evil.exe"
     assert sanitize_attachment_name("C:\\Windows\\system32\\calc.exe") == "calc.exe"
     assert sanitize_attachment_name("archivo.pdf   ") == "archivo.pdf"
@@ -360,7 +367,7 @@ def main(output_root: Path | None = None):
     assert sanitize_attachment_name("CON.txt") == "_CON.txt"
 
 
-    from app.forms import document_has_signatures
+    from app.Documentos.forms import document_has_signatures
     doc_clean = fitz.open()
     doc_clean.new_page()
     assert document_has_signatures(doc_clean) is False

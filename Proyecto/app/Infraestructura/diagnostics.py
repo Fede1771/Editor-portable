@@ -12,9 +12,9 @@ def self_test(output_dir: str) -> int:
     import pymupdf as fitz
     from PySide6.QtWidgets import QApplication
     from .background import run_pdf_job, run_blocking
-    from .document_io import open_pdf
-    from .main_window import MainWindow
-    from .privacy import TempManager
+    from ..Documentos.document_io import open_pdf
+    from ..Interfaz.main_window import MainWindow
+    from ..Seguridad.privacy import TempManager
 
     root = Path(output_dir).resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -50,7 +50,7 @@ def self_test(output_dir: str) -> int:
             assert recognized[0].rect == doc[0].rect
             assert recognized[0].rotation == doc[0].rotation
             # Verificar el resultado persistido, no sólo el documento en RAM.
-            from .document_io import save_pdf
+            from ..Documentos.document_io import save_pdf
             saved_ocr = work / "recognized.pdf"
             save_pdf(recognized, str(saved_ocr), garbage=4)
             with open_pdf(saved_ocr.read_bytes(), "test-user") as check:

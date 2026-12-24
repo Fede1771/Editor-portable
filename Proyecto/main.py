@@ -14,7 +14,7 @@ warnings.filterwarnings("ignore", category=FutureWarning, module=r"fitz(\..*)?")
 warnings.filterwarnings("ignore", message=r".*The `fitz` API is deprecated.*", category=FutureWarning)
 
 if __name__ == "__main__" and len(sys.argv) >= 2 and sys.argv[1] == "cli":
-    from app.cli import run_cli
+    from app.Infraestructura.cli import run_cli
     sys.exit(run_cli(sys.argv[2:]))
 
 # Soporte de Splash nativo de PyInstaller (se muestra en <50ms por el bootloader en C)
@@ -27,7 +27,7 @@ except ImportError:
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
-from app.main_window import MainWindow
+from app.Interfaz.main_window import MainWindow
 
 
 def main() -> int:
@@ -39,7 +39,7 @@ def main() -> int:
 
     app = QApplication(sys.argv)
     app.setApplicationName("Editor PDF Portable")
-    from app.privacy import TempManager
+    from app.Seguridad.privacy import TempManager
     TempManager.sweep_orphaned_temps()
 
     icon_candidates = [
@@ -78,6 +78,6 @@ if __name__ == "__main__":
             pyi_splash.close()
         except (NameError, RuntimeError):
             pass
-        from app.diagnostics import self_test
+        from app.Infraestructura.diagnostics import self_test
         sys.exit(self_test(sys.argv[2]))
     sys.exit(main())

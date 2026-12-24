@@ -12,7 +12,7 @@ import json
 import time
 from typing import Callable
 
-from .settings_store import app_settings
+from ..Infraestructura.settings_store import app_settings
 
 SETTINGS_ORG = "EditorPDFPortable"
 SETTINGS_APP = "Settings"
@@ -66,7 +66,7 @@ def set_private_mode(enabled: bool) -> None:
     settings.setValue(KEY_PRIVATE_MODE, _SESSION_PRIVATE_MODE)
     if _SESSION_PRIVATE_MODE:
         # Al activar modo privado, limpiar inmediatamente el historial persistido
-        from .welcome import clear_recent_files
+        from ..Interfaz.welcome import clear_recent_files
         clear_recent_files()
     for cb in list(_PRIVATE_MODE_HOOKS):
         try:

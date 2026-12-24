@@ -7,8 +7,8 @@ import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 
-from app import operations as ops
-from app import table_edit
+from app.Documentos import operations as ops
+from app.Documentos import table_edit
 
 
 @pytest.fixture
@@ -146,8 +146,8 @@ def test_invalid_measure_is_rejected(table_doc, height):
 
 
 def test_contextual_actions_apply_to_selected_cell_and_undo(qapp, table_doc):
-    from app.main_window import MainWindow
-    from app.viewer import TOOL_TABLE
+    from app.Interfaz.main_window import MainWindow
+    from app.Interfaz.viewer import TOOL_TABLE
     window = MainWindow()
     owned_doc = fitz.open(stream=table_doc.tobytes(), filetype="pdf")
     window._add_tab("", owned_doc)
@@ -246,8 +246,8 @@ def test_delete_row_moves_notes_and_never_removes_neighbor_text(table_doc):
 
 
 def test_selection_shows_table_actions_without_switching_tools(qapp, table_doc):
-    from app.doc_tab import DocTab
-    from app.viewer import TOOL_SELECT
+    from app.Interfaz.doc_tab import DocTab
+    from app.Interfaz.viewer import TOOL_SELECT
     doc = fitz.open(stream=table_doc.tobytes(), filetype="pdf")
     tab = DocTab("", doc)
     tab.resize(1000, 800)
@@ -264,8 +264,8 @@ def test_selection_shows_table_actions_without_switching_tools(qapp, table_doc):
 
 
 def test_delete_actions_support_undo_and_redo(qapp, table_doc):
-    from app.main_window import MainWindow
-    from app.viewer import TOOL_TABLE
+    from app.Interfaz.main_window import MainWindow
+    from app.Interfaz.viewer import TOOL_TABLE
     window = MainWindow()
     window._add_tab("", fitz.open(stream=table_doc.tobytes(), filetype="pdf"))
     tab = window.current_tab()
@@ -288,8 +288,8 @@ def test_delete_actions_support_undo_and_redo(qapp, table_doc):
 
 
 def test_compact_tools_keep_menus_visible_and_finder_reaches_commands(qapp, table_doc):
-    from app.main_window import MainWindow
-    from app.tools_panel import ToolFinder
+    from app.Interfaz.main_window import MainWindow
+    from app.Interfaz.tools_panel import ToolFinder
     window = MainWindow()
     window._add_tab("", fitz.open(stream=table_doc.tobytes(), filetype="pdf"))
     window.resize(1250, 850)
@@ -564,8 +564,8 @@ def test_column_insert_outer_vs_inner_borders_and_jitter():
 
 def test_table_row_insufficient_space_prompts_expand_page(qapp, monkeypatch):
     from PySide6.QtWidgets import QMessageBox
-    from app.main_window import MainWindow
-    from app.viewer import TOOL_TABLE
+    from app.Interfaz.main_window import MainWindow
+    from app.Interfaz.viewer import TOOL_TABLE
 
     doc = fitz.open()
     p = doc.new_page(width=500, height=300)
@@ -598,10 +598,10 @@ def test_table_row_insufficient_space_prompts_expand_page(qapp, monkeypatch):
 def test_unslop_ui_accessibility_and_no_slop_regressions(qapp, tmp_path):
     import pathlib
     from PySide6.QtWidgets import QLabel, QListWidget, QListWidgetItem
-    from app.main_window import MainWindow
-    from app.selection_popup import TextSelectionPopup
-    from app.welcome import WelcomeWidget
-    from app.dialogs import TextEditDialog
+    from app.Interfaz.main_window import MainWindow
+    from app.Interfaz.selection_popup import TextSelectionPopup
+    from app.Interfaz.welcome import WelcomeWidget
+    from app.Interfaz.dialogs import TextEditDialog
 
     sample = tmp_path / "sample.pdf"
     with fitz.open() as d:
@@ -639,15 +639,15 @@ def test_unslop_ui_accessibility_and_no_slop_regressions(qapp, tmp_path):
     # 3. Chart de unslop-anything presente y sin menús claros fijos (#ffffff)
     root = pathlib.Path(__file__).resolve().parents[2]
     assert (root / ".unslop-anything" / "chart.md").exists()
-    for rel in ("Proyecto/app/doc_tab.py", "Proyecto/app/viewer.py"):
+    for rel in ("Proyecto/app/Interfaz/doc_tab.py", "Proyecto/app/Interfaz/viewer.py"):
         assert "#ffffff" not in (root / rel).read_text(encoding="utf-8")
 
 
 def test_toolbar_insert_at_page_bottom_and_reopen(qapp, table_doc, no_dialogs, tmp_path):
     """Una fila al pie exige confirmación antes de desplazar la última tabla."""
     from PySide6.QtWidgets import QMessageBox
-    from app.main_window import MainWindow
-    from app.viewer import TOOL_TABLE
+    from app.Interfaz.main_window import MainWindow
+    from app.Interfaz.viewer import TOOL_TABLE
 
     page = table_doc[0]
     page.draw_rect((50, 470, 450, 580))

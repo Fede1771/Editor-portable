@@ -9,10 +9,12 @@ import pytest
 from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QLineEdit, QListWidget, QComboBox
 
-from app import content_ops, forms, operations
-from app.dialogs import FillFormsDialog
-from app.doc_tab import DocTab
-from app.viewer import PdfView
+from app.Documentos import content_ops
+from app.Documentos import forms
+from app.Documentos import operations
+from app.Interfaz.dialogs import FillFormsDialog
+from app.Interfaz.doc_tab import DocTab
+from app.Interfaz.viewer import PdfView
 
 
 # ---------------------------------------------------------------------------

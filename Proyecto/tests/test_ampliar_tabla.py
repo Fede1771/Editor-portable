@@ -4,7 +4,7 @@ from __future__ import annotations
 import fitz
 import pytest
 
-from app import operations as ops
+from app.Documentos import operations as ops
 
 
 def _create_sample_doc_with_table() -> fitz.Document:
@@ -138,7 +138,7 @@ def test_expand_table_row_validation():
 
 
 def test_expand_table_dialog(qapp):
-    from app.dialogs import ExpandTableDialog
+    from app.Interfaz.dialogs import ExpandTableDialog
 
     doc = _create_sample_doc_with_table()
     dlg = ExpandTableDialog(doc[0], 0, parent=None)
@@ -156,7 +156,7 @@ def test_expand_table_dialog(qapp):
 
 
 def test_expand_table_undo_redo(qapp):
-    from app.doc_tab import DocTab
+    from app.Interfaz.doc_tab import DocTab
 
     doc = _create_sample_doc_with_table()
     tab = DocTab("", doc)
@@ -181,7 +181,7 @@ def test_expand_table_undo_redo(qapp):
 
 
 def test_find_text_block_in_table_cells():
-    from app import content_ops as cops
+    from app.Documentos import content_ops as cops
 
     doc = _create_sample_doc_with_table()
     page = doc[0]
@@ -200,7 +200,7 @@ def test_find_text_block_in_table_cells():
 def test_tool_table_interactive_drag_and_drop(qapp):
     from PySide6.QtCore import QPointF, Qt
     from PySide6.QtGui import QMouseEvent
-    from app.viewer import PdfView, TOOL_TABLE
+    from app.Interfaz.viewer import PdfView, TOOL_TABLE
 
     doc = _create_sample_doc_with_table()
     view = PdfView(doc)
@@ -251,7 +251,7 @@ def test_tool_table_interactive_drag_and_drop(qapp):
 
 def test_copy_shortcut_and_clipboard(qapp):
     from PySide6.QtWidgets import QApplication
-    from app.viewer import PdfView
+    from app.Interfaz.viewer import PdfView
 
     doc = _create_sample_doc_with_table()
     view = PdfView(doc)

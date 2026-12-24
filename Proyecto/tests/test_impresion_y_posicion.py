@@ -9,10 +9,10 @@ from PySide6.QtPrintSupport import QAbstractPrintDialog, QPrintDialog, QPrinter,
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog
 
-from app.doc_tab import DocTab
-from app.main_window import MainWindow
-from app.printing import print_page_indices, print_pdf
-from app.viewer import MODE_CONTINUOUS, MODE_SINGLE, MODE_TWO
+from app.Interfaz.doc_tab import DocTab
+from app.Interfaz.main_window import MainWindow
+from app.Documentos.printing import print_page_indices, print_pdf
+from app.Interfaz.viewer import MODE_CONTINUOUS, MODE_SINGLE, MODE_TWO
 
 
 def make_doc():

@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QPushButton, QSizePolicy, QVBoxLayout,
 )
 
-from .visual_style import muted_text
+from ..Interfaz.visual_style import muted_text
 
 DANGEROUS_EXTENSIONS = {
     ".exe", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh",
@@ -50,7 +50,7 @@ def has_xfa(doc: fitz.Document) -> bool:
 
 def _action_types(doc, value) -> set[str]:
     """Sólo diccionarios de acción, eventos y /Next; no strings ni backlinks /P."""
-    from .pdf_objects import ArrayObject, DictionaryObject, IndirectObject, NameObject, resolve
+    from ..Documentos.pdf_objects import ArrayObject, DictionaryObject, IndirectObject, NameObject, resolve
     pending = [value]
     visited = set()
     types = set()
@@ -82,7 +82,7 @@ def _action_types(doc, value) -> set[str]:
 
 
 def _iter_page_annot_xrefs(doc, page) -> list[int]:
-    from .pdf_objects import get_value, ArrayObject, IndirectObject, field_chain
+    from ..Documentos.pdf_objects import get_value, ArrayObject, IndirectObject, field_chain
     result = set()
     values = get_value(doc, page.xref, "Annots")
     if isinstance(values, ArrayObject):
@@ -94,7 +94,7 @@ def _iter_page_annot_xrefs(doc, page) -> list[int]:
 
 def _action_locations(doc):
     """Ubicaciones reales de acciones, compartidas por escáner y limpiador."""
-    from .pdf_objects import (
+    from ..Documentos.pdf_objects import (
         get_value, iter_acroform_field_xrefs, iter_outline_xrefs,
     )
     cat = doc.pdf_catalog()
@@ -129,7 +129,7 @@ def _action_locations(doc):
 
 
 def scan_document_security(doc: fitz.Document) -> dict:
-    from .attachments import canonical_extension, get_all_attachments
+    from ..Documentos.attachments import canonical_extension, get_all_attachments
     details = []
     has_js = has_launch = has_open_action = False
     incomplete = False
@@ -163,7 +163,7 @@ def scan_document_security(doc: fitz.Document) -> dict:
 
 def _collect_indirect_action_xrefs(doc, xref: int, key_path: str) -> list[int]:
     """Recopila objetos indirectos de acción bajo `key_path` para limpiarlos en memoria."""
-    from .pdf_objects import ArrayObject, DictionaryObject, IndirectObject, NameObject, parse_object, MAX_TRAVERSAL_NODES
+    from ..Documentos.pdf_objects import ArrayObject, DictionaryObject, IndirectObject, NameObject, parse_object, MAX_TRAVERSAL_NODES
     parts = [p for p in key_path.split("/") if p]
     cur_xref = xref
     prefix: list[str] = []
@@ -216,7 +216,7 @@ def _collect_indirect_action_xrefs(doc, xref: int, key_path: str) -> list[int]:
 
 def sanitize_document(doc: fitz.Document, *, remove_xfa: bool = False) -> int:
     """Limpiar claves de acción; XFA sólo con consentimiento explícito de pérdida."""
-    from .pdf_objects import DictionaryObject, NameObject, set_pdf_key_null, reachable_xrefs
+    from ..Documentos.pdf_objects import DictionaryObject, NameObject, set_pdf_key_null, reachable_xrefs
     xfa = has_xfa(doc)
     if xfa and not remove_xfa:
         raise UnsupportedActiveContentError(
@@ -295,7 +295,7 @@ def sanitize_metadata(doc: fitz.Document) -> None:
 
 def create_sanitized_copy(doc: fitz.Document, out_path: str, *, remove_xfa: bool = False) -> None:
     """Genera una copia anónima y sanitizada preservando la estructura documental (marcadores y adjuntos, H19)."""
-    from .document_io import clone_pdf, save_pdf
+    from ..Documentos.document_io import clone_pdf, save_pdf
     copy_doc = clone_pdf(doc)
     try:
         sanitize_metadata(copy_doc)
@@ -358,7 +358,7 @@ def check_url_safety(url: str, visible_text: str = "") -> dict:
     if host and ("xn--" in host or any(ord(ch) > 127 for ch in host)):
         warnings.append(f"El dominio ({host}) utiliza codificación internacional (IDN/Punycode); verificá posibles homógrafos.")
 
-    from .attachments import canonical_extension
+    from ..Documentos.attachments import canonical_extension
     decoded_path = unquote(parsed.path or "")
     last_segment = os.path.basename(decoded_path.rstrip("/"))
     ext = canonical_extension(last_segment) if last_segment else ""

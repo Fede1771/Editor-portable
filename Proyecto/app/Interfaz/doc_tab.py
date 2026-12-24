@@ -14,9 +14,9 @@ from PySide6.QtWidgets import (
 )
 
 from .viewer import MAX_THUMB_PIXELS, PdfView, render_bounded_pixmap
-from .attachments import AttachmentWidget
+from ..Documentos.attachments import AttachmentWidget
 from .search_bar import FloatingSearchBar
-from .security import SecurityBanner, scan_document_security, sanitize_document
+from ..Seguridad.security import SecurityBanner, scan_document_security, sanitize_document
 
 THUMB_W = 120
 THUMB_H = int(THUMB_W * 1.42)
@@ -238,7 +238,7 @@ class CommentTree(QTreeWidget):
         self.load(doc)
 
     def load(self, doc: fitz.Document) -> int:
-        from . import annotations as annot_mod
+        from ..Documentos import annotations as annot_mod
         self.clear()
         annots = annot_mod.get_all_comments_and_annots(doc)
         by_page: dict[int, list[dict]] = {}
@@ -293,7 +293,7 @@ class _DocSnapshot:
     DISK_THRESHOLD = 15 * 1024 * 1024  # 15 MB
 
     def __init__(self, data: bytes):
-        from .privacy import is_private_mode, register_private_mode_hook, TempManager
+        from ..Seguridad.privacy import is_private_mode, register_private_mode_hook, TempManager
 
         register_private_mode_hook(_on_private_mode_changed)
         self._size = len(data)
@@ -321,7 +321,7 @@ class _DocSnapshot:
             old_path = self._temp_path
             self._temp_path = None
             try:
-                from .privacy import TempManager
+                from ..Seguridad.privacy import TempManager
                 TempManager.cleanup_path(old_path)
             except Exception:
                 pass
@@ -339,7 +339,7 @@ class _DocSnapshot:
             old_path = self._temp_path
             self._temp_path = None
             try:
-                from .privacy import TempManager
+                from ..Seguridad.privacy import TempManager
                 TempManager.cleanup_path(old_path)
             except Exception:
                 pass
@@ -475,7 +475,7 @@ class DocTab(QWidget):
 
     def sanitize_security(self):
         """Desactiva y remueve permanentemente scripts y acciones del documento."""
-        from .security import sanitize_document, has_xfa
+        from ..Seguridad.security import sanitize_document, has_xfa
         remove_xfa = has_xfa(self.doc)
         if remove_xfa and QMessageBox.question(
             self, "Formulario XFA",
@@ -555,15 +555,15 @@ class DocTab(QWidget):
         menu.exec(self.thumbs.viewport().mapToGlobal(pos))
 
     def _rotate_thumb_pages(self, pages: list[int], angle: int):
-        from . import operations as ops
+        from ..Documentos import operations as ops
         self.run_edit(lambda d: ops.rotate_pages(d, pages, angle), select=pages)
 
     def _duplicate_thumb_pages(self, pages: list[int]):
-        from . import operations as ops
+        from ..Documentos import operations as ops
         self.run_edit(lambda d: ops.duplicate_pages(d, pages), select=pages)
 
     def _delete_thumb_pages(self, pages: list[int]):
-        from . import operations as ops
+        from ..Documentos import operations as ops
         if len(pages) >= self.doc.page_count:
             QMessageBox.warning(self, "No permitido", "No puedes eliminar todas las páginas del documento.")
             return
@@ -578,14 +578,14 @@ class DocTab(QWidget):
             self.run_edit(lambda d: ops.delete_pages(d, pages))
 
     def _insert_blank_after(self, page_idx: int):
-        from . import operations as ops
+        from ..Documentos import operations as ops
         target = page_idx + 1
         self.run_edit(lambda d: ops.insert_blank(d, target, like=page_idx), select=[target], goto=target)
 
     def _extract_thumb_pages(self, pages: list[int]):
         if not self.confirm_pdf_rewrite():
             return
-        from . import operations as ops
+        from ..Documentos import operations as ops
         base = os.path.splitext(self.path)[0] if self.path else "documento"
         out_path, _ = QFileDialog.getSaveFileName(
             self,
@@ -603,7 +603,7 @@ class DocTab(QWidget):
 
     # ------------------------------------------------------------------ datos
     def confirm_pdf_rewrite(self) -> bool:
-        from .forms import document_has_signatures
+        from ..Documentos.forms import document_has_signatures
         if not document_has_signatures(self.doc):
             return True
         return QMessageBox.warning(
@@ -684,7 +684,7 @@ class DocTab(QWidget):
 
     def _serialize_doc_bytes(self) -> bytes:
         """Serializa el documento actual preservando su política de cifrado si fue autenticado (H04)."""
-        from .document_io import serialize_pdf
+        from ..Documentos.document_io import serialize_pdf
         return serialize_pdf(self.doc)
 
     def run_edit(self, fn, select: list[int] | None = None, goto: int | None = None):
@@ -736,7 +736,7 @@ class DocTab(QWidget):
             self._refresh()
 
     def _load_bytes(self, data: bytes):
-        from .document_io import open_pdf
+        from ..Documentos.document_io import open_pdf
         new = open_pdf(data, self._auth_password)
         old = self.doc
         self.doc = new
@@ -763,7 +763,7 @@ class DocTab(QWidget):
         self.edited.emit()
 
     def _on_order_changed(self, order: list[int], selected_rows: list[int]):
-        from . import operations as ops
+        from ..Documentos import operations as ops
         try:
             self.run_edit(lambda d: ops.reorder(d, order), select=selected_rows)
         except Exception:  # noqa: BLE001
@@ -772,7 +772,7 @@ class DocTab(QWidget):
     # ---------------------------------------------------------------- guardar
     def save(self, path: str | None = None, *, incremental: bool = False):
         """Guarda de forma segura (temporal único propio + reemplazo, preservando cifrado y firmas sin editar)."""
-        from .document_io import can_save_incrementally, save_pdf
+        from ..Documentos.document_io import can_save_incrementally, save_pdf
 
         target = os.path.abspath(path or self.path)
         if not self.modified and self._source_bytes is not None:

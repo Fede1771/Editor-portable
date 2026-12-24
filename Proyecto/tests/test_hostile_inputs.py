@@ -12,15 +12,15 @@ import pymupdf as fitz
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from app import attachments as att_mod
-from app import cli
-from app import compare as cmp_mod
-from app import document_io as dio
-from app import icons as icons_mod
-from app import ocr as ocr_mod
-from app import redaction_audit as audit_mod
-from app import security as sec_mod
-from app import settings_store
+from app.Documentos import attachments as att_mod
+from app.Infraestructura import cli
+from app.Documentos import compare as cmp_mod
+from app.Documentos import document_io as dio
+from app.Interfaz import icons as icons_mod
+from app.OCR import ocr as ocr_mod
+from app.Seguridad import redaction_audit as audit_mod
+from app.Seguridad import security as sec_mod
+from app.Infraestructura import settings_store
 
 
 @pytest.fixture(scope="module")

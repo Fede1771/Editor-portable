@@ -7,7 +7,7 @@ import pytest
 
 # ------------------------------------------------------------------ H10 acciones PDF
 def test_h10_direct_names_javascript_is_detected_and_removed():
-    from app.security import scan_document_security, sanitize_document
+    from app.Seguridad.security import scan_document_security, sanitize_document
     doc = fitz.open()
     doc.new_page()
     cat = doc.pdf_catalog()
@@ -26,7 +26,7 @@ def test_h10_direct_names_javascript_is_detected_and_removed():
 
 
 def test_h10_page_aa_and_annot_aa_and_action_chains_are_detected_and_removed(tmp_path):
-    from app.security import scan_document_security, sanitize_document
+    from app.Seguridad.security import scan_document_security, sanitize_document
     doc = fitz.open()
     page = doc.new_page()
     # 1) /AA en página
@@ -58,8 +58,8 @@ def test_h10_page_aa_and_annot_aa_and_action_chains_are_detected_and_removed(tmp
 
 # ------------------------------------------------------------------ H13 y N03 banner + Undo/Redo
 def test_n03_undo_after_sanitize_restores_warning_banner_and_button(qapp):
-    from app.doc_tab import DocTab
-    from app.security import scan_document_security
+    from app.Interfaz.doc_tab import DocTab
+    from app.Seguridad.security import scan_document_security
     doc = fitz.open()
     doc.new_page()
     doc.xref_set_key(doc.pdf_catalog(), "OpenAction", "<< /S /JavaScript /JS (void 0) >>")
@@ -90,7 +90,7 @@ def test_n03_undo_after_sanitize_restores_warning_banner_and_button(qapp):
 ])
 def test_h42_prohibited_or_invalid_urls_never_reach_openurl(bad_url, qapp, monkeypatch):
     from PySide6.QtGui import QDesktopServices
-    from app.security import SafeLinkDialog
+    from app.Seguridad.security import SafeLinkDialog
     opened: list[str] = []
     monkeypatch.setattr(QDesktopServices, "openUrl", staticmethod(lambda u: opened.append(u.toString()) or True))
 
@@ -102,7 +102,7 @@ def test_h42_prohibited_or_invalid_urls_never_reach_openurl(bad_url, qapp, monke
 
 # ------------------------------------------------------------------ H43 clasificador de enlaces
 def test_h43_url_classifier_catches_empty_host_percent_encoded_exe_and_ipv6():
-    from app.security import check_url_safety
+    from app.Seguridad.security import check_url_safety
     r_empty = check_url_safety("https:///")
     assert r_empty["is_safe"] is False
     assert r_empty["can_open"] is False
@@ -122,7 +122,7 @@ def test_h43_url_classifier_catches_empty_host_percent_encoded_exe_and_ipv6():
 # ------------------------------------------------------------------ H44 HTML escapado en QLabel
 def test_h44_labels_do_not_interpret_untrusted_html(qapp):
     from PySide6.QtCore import Qt
-    from app.security import SafeLinkDialog, SecurityBanner
+    from app.Seguridad.security import SafeLinkDialog, SecurityBanner
     payload = "https://example.test/<br><b>DESTINO VERIFICADO</b>"
     dlg = SafeLinkDialog(payload, text="<b>BANCO</b>")
     assert dlg.lbl_dest.textFormat() == Qt.PlainText

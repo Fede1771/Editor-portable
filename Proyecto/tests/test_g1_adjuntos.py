@@ -32,7 +32,7 @@ def launches(monkeypatch):
     "\\\\server\\share\\victim.txt", "victim.txt:Zone.Identifier", "/etc/victim.txt",
 ])
 def test_h02_safe_local_name_has_no_path_components(raw):
-    from app.attachments import safe_local_name
+    from app.Documentos.attachments import safe_local_name
     name = safe_local_name(raw)
     assert name and "/" not in name and "\\" not in name and ":" not in name
     assert name not in (".", "..")
@@ -40,7 +40,7 @@ def test_h02_safe_local_name_has_no_path_components(raw):
 
 @pytest.mark.parametrize("raw", ["CON", "con.txt", "NUL", "aux.pdf", "COM1.txt", "lpt9", "CONIN$"])
 def test_h02_reserved_device_names_are_neutralized(raw):
-    from app.attachments import safe_local_name
+    from app.Documentos.attachments import safe_local_name
     name = safe_local_name(raw)
     stem = name.split(".")[0].upper()
     assert stem not in {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} | {f"COM{i}" for i in range(10)} | {f"LPT{i}" for i in range(10)}
@@ -48,7 +48,7 @@ def test_h02_reserved_device_names_are_neutralized(raw):
 
 def test_h02_extract_all_never_writes_outside(tmp_path, qapp, monkeypatch, no_dialogs):
     from PySide6.QtWidgets import QFileDialog
-    from app.attachments import AttachmentWidget
+    from app.Documentos.attachments import AttachmentWidget
     outside = tmp_path / "victim.txt"
     outside.write_bytes(b"ORIGINAL")
     target = tmp_path / "out"
@@ -71,7 +71,7 @@ def test_h02_extract_all_never_writes_outside(tmp_path, qapp, monkeypatch, no_di
     "desconocido.xyz", "sin_extension",
 ])
 def test_h40_active_or_unknown_types_do_not_reach_shell_silently(fn, qapp, launches, no_dialogs, monkeypatch):
-    from app.attachments import AttachmentWidget, get_all_attachments
+    from app.Documentos.attachments import AttachmentWidget, get_all_attachments
     calls, fns = no_dialogs
     doc = _doc_with_embedded([fn])
     w = AttachmentWidget(doc)
@@ -83,7 +83,7 @@ def test_h40_active_or_unknown_types_do_not_reach_shell_silently(fn, qapp, launc
 
 
 def test_h40_passive_type_still_opens(qapp, launches, no_dialogs):
-    from app.attachments import AttachmentWidget, get_all_attachments
+    from app.Documentos.attachments import AttachmentWidget, get_all_attachments
     doc = _doc_with_embedded(["foto.png"])
     w = AttachmentWidget(doc)
     w._open_attachment(get_all_attachments(doc)[0])
@@ -91,7 +91,7 @@ def test_h40_passive_type_still_opens(qapp, launches, no_dialogs):
 
 
 def test_h40_scanner_uses_canonical_extension():
-    from app.security import scan_document_security
+    from app.Seguridad.security import scan_document_security
     doc = _doc_with_embedded(["malo.exe. "])
     assert scan_document_security(doc)["has_threats"]
 
@@ -107,7 +107,7 @@ def _read_zone(path: str) -> str | None:
 
 def test_h41_extracted_attachment_is_marked_untrusted(tmp_path, qapp, monkeypatch, no_dialogs):
     from PySide6.QtWidgets import QFileDialog
-    from app.attachments import AttachmentWidget
+    from app.Documentos.attachments import AttachmentWidget
     probe = tmp_path / "probe.txt"
     probe.write_text("x")
     try:
@@ -127,7 +127,7 @@ def test_h41_extracted_attachment_is_marked_untrusted(tmp_path, qapp, monkeypatc
 
 
 def test_h41_container_zone_is_propagated(tmp_path):
-    from app.attachments import write_mark_of_the_web, read_zone_id
+    from app.Documentos.attachments import write_mark_of_the_web, read_zone_id
     src = tmp_path / "descargado.pdf"
     src.write_bytes(b"%PDF")
     try:
@@ -144,7 +144,7 @@ def test_h41_container_zone_is_propagated(tmp_path):
 
 # ----------------------------------------------------------------- H15 wrappers
 def test_h15_annotation_attachment_survives_gc():
-    from app.attachments import get_all_attachments, get_attachment_bytes
+    from app.Documentos.attachments import get_all_attachments, get_attachment_bytes
     doc = fitz.open()
     page = doc.new_page()
     page.add_file_annot(fitz.Point(50, 50), b"ANNOT_DATA", "nota.txt")
@@ -161,7 +161,7 @@ def test_h15_annotation_attachment_survives_gc():
 # ----------------------------------------------------------------- H24 undo
 def test_h24_add_and_delete_attachment_are_undoable(tmp_path, qapp, monkeypatch, no_dialogs):
     from PySide6.QtWidgets import QFileDialog, QMessageBox
-    from app.doc_tab import DocTab
+    from app.Interfaz.doc_tab import DocTab
     calls, fns = no_dialogs
     src = tmp_path / "a.txt"
     src.write_bytes(b"AAA")

@@ -9,7 +9,9 @@ import pytest
 from PySide6.QtCore import QBuffer, QByteArray
 from PySide6.QtGui import QColor, QImage
 
-from app import content_ops, conversion, optimizer
+from app.Documentos import content_ops
+from app.Documentos import conversion
+from app.Documentos import optimizer
 
 
 def _make_rgba_png_bytes(width: int = 256, height: int = 256) -> bytes:

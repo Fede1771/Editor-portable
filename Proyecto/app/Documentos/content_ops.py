@@ -8,7 +8,7 @@ from html.parser import HTMLParser
 from typing import Sequence
 
 import pymupdf as fitz
-from .viewer import render_bounded_pixmap
+from ..Interfaz.viewer import render_bounded_pixmap
 from .pdf_objects import (
     ArrayObject, IndirectObject, get_text_representations,
     get_value, iter_acroform_field_xrefs, parse_object, set_pdf_key_null,
@@ -328,7 +328,7 @@ def apply_redaction(
     remove_xfa: bool = False,
 ) -> None:
     """Censura / redacta físicamente el área rectangular especificada."""
-    from .security import UnsupportedActiveContentError, has_xfa
+    from ..Seguridad.security import UnsupportedActiveContentError, has_xfa
     page = doc[page_idx]
     widgets_to_delete = [w for w in list(page.widgets()) if w.rect.intersects(rect)]
     roots = {terminal_field_owner(doc, w.xref) for w in widgets_to_delete}
@@ -358,7 +358,7 @@ def redact_search_phrase(
     remove_xfa: bool = False,
 ) -> int:
     """Busca una frase y redacta físicamente todas sus ocurrencias en texto, formularios y anotaciones (H45, V02)."""
-    from .security import UnsupportedActiveContentError, has_xfa
+    from ..Seguridad.security import UnsupportedActiveContentError, has_xfa
     phrase_clean = phrase.strip()
     if not phrase_clean:
         return 0

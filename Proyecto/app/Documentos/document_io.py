@@ -132,7 +132,7 @@ def save_pdf(doc: fitz.Document, path: str, *, incremental: bool = False, **opti
             raise
         finally:
             if os.path.exists(backup):
-                from .privacy import secure_wipe_file
+                from ..Seguridad.privacy import secure_wipe_file
                 secure_wipe_file(backup)
         return
 
@@ -150,7 +150,7 @@ def save_pdf(doc: fitz.Document, path: str, *, incremental: bool = False, **opti
         os.replace(temp, target)
     finally:
         if os.path.exists(temp):
-            from .privacy import secure_wipe_file
+            from ..Seguridad.privacy import secure_wipe_file
             secure_wipe_file(temp)
 
 

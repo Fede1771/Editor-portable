@@ -21,7 +21,7 @@ def _portable_anchor_candidates() -> list[str]:
     candidates: list[str] = []
     if getattr(sys, "frozen", False):
         candidates.append(os.path.dirname(os.path.abspath(sys.executable)))
-    app_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    app_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     candidates.append(app_dir)
     candidates.append(os.path.dirname(app_dir))
     return list(dict.fromkeys(candidates))

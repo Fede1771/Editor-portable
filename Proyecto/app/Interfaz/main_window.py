@@ -16,24 +16,24 @@ from PySide6.QtWidgets import (
     QStyle, QTabWidget, QToolBar, QToolButton, QWidget, QHBoxLayout, QVBoxLayout,
 )
 
-from . import content_ops as cops
-from . import creation
-from . import ocr
-from . import operations as ops
-from . import table_edit
-from . import optimizer as opt
-from . import annotations as annot_mod
-from . import forms as forms_mod
-from .background import run_blocking, run_pdf_job
+from ..Documentos import content_ops as cops
+from ..Documentos import creation
+from ..OCR import ocr
+from ..Documentos import operations as ops
+from ..Documentos import table_edit
+from ..Documentos import optimizer as opt
+from ..Documentos import annotations as annot_mod
+from ..Documentos import forms as forms_mod
+from ..Infraestructura.background import run_blocking, run_pdf_job
 from .dialogs import (
     AddLinkDialog, AddNoteDialog, AddTextDialog, CombineDialog, ComparePdfDialog, CompressPdfDialog,
     ConvertImagesDialog, CropDialog, ExpandTableDialog, FillFormsDialog, FindRedactDialog, HeaderFooterDialog,
     OcrDialog, OcrVerifyDialog, OptimizeDialog, RedactionAuditDialog, SplitDialog, TextEditDialog, WatermarkDialog,
 )
 from .doc_tab import DocTab
-from .document_io import detect_digital_signatures, serialize_pdf
+from ..Documentos.document_io import detect_digital_signatures, serialize_pdf
 from .icons import lucide_icon
-from .privacy import TempManager, is_private_mode, set_private_mode
+from ..Seguridad.privacy import TempManager, is_private_mode, set_private_mode
 from .welcome import WelcomeWidget, add_recent_file, get_recent_files, clear_recent_files
 from .viewer import (
     FIT_NONE, FIT_PAGE, FIT_WIDTH, MODE_CONTINUOUS, MODE_SINGLE, MODE_TWO,
@@ -56,8 +56,7 @@ class MainWindow(QMainWindow):
         icon_candidates = [
             Path(sys.executable).parent / "_internal" / "data" / "app_icon.png" if getattr(sys, "frozen", False) else None,
             Path(sys.executable).parent / "data" / "app_icon.png" if getattr(sys, "frozen", False) else None,
-            Path(__file__).resolve().parent.parent / "data" / "app_icon.png",
-            Path(__file__).resolve().parent / "data" / "app_icon.png",
+            Path(__file__).resolve().parents[2] / "data" / "app_icon.png",
         ]
         for p in icon_candidates:
             if p and p.exists():
@@ -717,7 +716,7 @@ class MainWindow(QMainWindow):
             self._save_tab_as(tab)
 
     def _confirm_xfa_removal(self, tab: DocTab) -> bool | None:
-        from .security import has_xfa
+        from ..Seguridad.security import has_xfa
         if not has_xfa(tab.doc):
             return False
         answer = QMessageBox.warning(
@@ -737,7 +736,7 @@ class MainWindow(QMainWindow):
         remove_xfa = self._confirm_xfa_removal(tab)
         if remove_xfa is None:
             return
-        from .security import create_sanitized_copy
+        from ..Seguridad.security import create_sanitized_copy
         base = os.path.splitext(os.path.basename(tab.path) if tab.path else "documento")[0]
         suggested = f"{base}_anonimo.pdf"
         out_path, _ = QFileDialog.getSaveFileName(self, "Guardar copia anónima y sanitizada", suggested, PDF_FILTER)
@@ -761,7 +760,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Error al guardar", f"No se pudo guardar la copia anónima:\n{exc}")
 
     def _on_link_activated(self, uri: str, text: str):
-        from .security import SafeLinkDialog
+        from ..Seguridad.security import SafeLinkDialog
         dlg = SafeLinkDialog(uri, text=text, parent=self)
         dlg.exec()
 
@@ -770,7 +769,7 @@ class MainWindow(QMainWindow):
         if not tab:
             return
         from PySide6.QtPrintSupport import QAbstractPrintDialog, QPrintDialog, QPrinter, QPrinterInfo
-        from .printing import print_pdf
+        from ..Documentos.printing import print_pdf
 
         printers = QPrinterInfo.availablePrinters()
         if not printers:
@@ -1285,7 +1284,7 @@ class MainWindow(QMainWindow):
         ):
             return
         tab.mark_requires_full_rewrite()
-        from .redaction_audit import audit_redacted_pdf
+        from ..Seguridad.redaction_audit import audit_redacted_pdf
         audit_report = audit_redacted_pdf(
             serialize_pdf(tab.doc),
             terms=[phrase],
@@ -1303,7 +1302,7 @@ class MainWindow(QMainWindow):
         tab = self.current_tab()
         if not tab:
             return
-        from .redaction_audit import audit_redacted_pdf, strip_sensitive_metadata
+        from ..Seguridad.redaction_audit import audit_redacted_pdf, strip_sensitive_metadata
         password = getattr(tab.doc, "_editorpdf_password", None)
         report = audit_redacted_pdf(serialize_pdf(tab.doc), password=password)
 

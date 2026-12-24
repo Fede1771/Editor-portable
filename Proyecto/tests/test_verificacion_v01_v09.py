@@ -8,17 +8,17 @@ from PySide6.QtCore import QFileInfo, Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication, QFileIconProvider, QScrollArea
 
-import app.attachments as attachments_mod
-import app.content_ops as content_ops
-import app.conversion as conversion
-import app.dialogs as dialogs_mod
-import app.doc_tab as doc_tab_mod
-import app.forms as forms_mod
-import app.ocr as ocr_mod
-import app.pdf_objects as pdf_objects
-import app.privacy as privacy_mod
-import app.security as security_mod
-import app.viewer as viewer_mod
+import app.Documentos.attachments as attachments_mod
+import app.Documentos.content_ops as content_ops
+import app.Documentos.conversion as conversion
+import app.Interfaz.dialogs as dialogs_mod
+import app.Interfaz.doc_tab as doc_tab_mod
+import app.Documentos.forms as forms_mod
+import app.OCR.ocr as ocr_mod
+import app.Documentos.pdf_objects as pdf_objects
+import app.Seguridad.privacy as privacy_mod
+import app.Seguridad.security as security_mod
+import app.Interfaz.viewer as viewer_mod
 
 
 def _independent_pdf_contains_tokens(pdf_path_or_bytes: str | bytes, tokens: list[bytes]) -> list[bytes]:

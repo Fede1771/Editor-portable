@@ -9,12 +9,18 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QColor
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
-from app import forms, security, optimizer, operations, ocr, background, privacy
-from app import content_ops as content
-from app.document_io import serialize_pdf, open_pdf, clone_pdf
-from app.doc_tab import DocTab
-from app.dialogs import FillFormsDialog
-from app.main_window import MainWindow
+from app.Documentos import forms
+from app.Seguridad import security
+from app.Documentos import optimizer
+from app.Documentos import operations
+from app.OCR import ocr
+from app.Infraestructura import background
+from app.Seguridad import privacy
+from app.Documentos import content_ops as content
+from app.Documentos.document_io import serialize_pdf, open_pdf, clone_pdf
+from app.Interfaz.doc_tab import DocTab
+from app.Interfaz.dialogs import FillFormsDialog
+from app.Interfaz.main_window import MainWindow
 
 
 def document(text="ORIGINAL"):
@@ -92,7 +98,7 @@ def test_r01_gui_images_uses_process_job_and_current_unsaved_document(tmp_path, 
             return "png"
         def dpi(self):
             return 72
-    import app.main_window as mw
+    import app.Interfaz.main_window as mw
     monkeypatch.setattr(mw, "ConvertImagesDialog", lambda *a: DummyDlg())
     monkeypatch.setattr(mw, "run_blocking", lambda *a, **k: pytest.fail("PDF enviado al hilo"))
     win.export_to_images()
@@ -111,7 +117,7 @@ def test_r01_child_error_is_reported_and_original_survives(qapp):
 
 
 def test_r02_render_budget_keeps_visible_marks_at_the_edit_coordinates(qapp, monkeypatch):
-    import app.viewer as viewer
+    import app.Interfaz.viewer as viewer
     monkeypatch.setattr(viewer, "MAX_RENDER_PIXELS", 20000)
     d = fitz.open()
     p = d.new_page(width=200, height=200)
@@ -236,7 +242,7 @@ def test_r10_ocr_failure_preserves_searchable_original_and_reports_failure(monke
 
 
 def test_r11_redaction_failure_does_not_show_success(qapp, monkeypatch, no_dialogs):
-    import app.main_window as mw
+    import app.Interfaz.main_window as mw
     win = MainWindow()
     win._add_tab("", document())
     class RedactDialog:
@@ -341,7 +347,7 @@ def test_r12_private_mode_is_passed_to_child(qapp):
 
 
 def test_r10_gui_does_not_add_false_searchable_ocr_tab(qapp, monkeypatch, no_dialogs):
-    import app.main_window as mw
+    import app.Interfaz.main_window as mw
     win = MainWindow()
     win._add_tab("", document())
     class OcrDialog:

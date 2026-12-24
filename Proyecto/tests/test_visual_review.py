@@ -8,8 +8,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QFont, QFontDatabase, QFontMetrics
 from PySide6.QtTest import QTest
 
-from app.main_window import MainWindow
-from app.tools_panel import ToolFinder
+from app.Interfaz.main_window import MainWindow
+from app.Interfaz.tools_panel import ToolFinder
 
 
 @pytest.mark.parametrize("width,height", [(1024, 720), (1440, 900)])

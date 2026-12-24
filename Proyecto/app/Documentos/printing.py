@@ -6,7 +6,7 @@ from PySide6.QtCore import QRectF
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtPrintSupport import QPrinter
 
-from .viewer import render_bounded_pixmap
+from ..Interfaz.viewer import render_bounded_pixmap
 
 
 def print_page_indices(doc: fitz.Document, printer: QPrinter, current_page: int,

@@ -81,7 +81,7 @@ def optimize_document(
     opt_doc = clone_pdf(doc)
 
     if sanitize_metadata:
-        from .security import sanitize_document, sanitize_metadata as clean_metadata
+        from ..Seguridad.security import sanitize_document, sanitize_metadata as clean_metadata
         try:
             sanitize_document(opt_doc, remove_xfa=remove_xfa)
             clean_metadata(opt_doc)

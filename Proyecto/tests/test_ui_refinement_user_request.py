@@ -3,8 +3,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 import pymupdf as fitz
 
-from app.main_window import MainWindow
-from app.viewer import FIT_NONE, FIT_PAGE, FIT_WIDTH
+from app.Interfaz.main_window import MainWindow
+from app.Interfaz.viewer import FIT_NONE, FIT_PAGE, FIT_WIDTH
 
 
 @pytest.fixture(scope="module")

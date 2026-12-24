@@ -54,25 +54,25 @@ def run_blocking(parent, text: str, fn):
 
 def _pdf_process(conn, operation, raw, password, private_mode, args, kwargs):
     """Entrada serializable de spawn: PyMuPDF corre en el hilo principal hijo."""
-    from .document_io import open_pdf, serialize_pdf
-    from . import privacy
-    from .privacy import TempManager
+    from ..Documentos.document_io import open_pdf, serialize_pdf
+    from ..Seguridad import privacy
+    from ..Seguridad.privacy import TempManager
     privacy._SESSION_PRIVATE_MODE = private_mode
     doc = None
     try:
         doc = open_pdf(raw, password)
         if operation == "ocr":
-            from .ocr import ocr_document
+            from ..OCR.ocr import ocr_document
             result_doc = ocr_document(doc, *args, **kwargs)
             try:
                 result = {"pdf": serialize_pdf(result_doc), "ocr": result_doc._editorpdf_ocr_report}
             finally:
                 result_doc.close()
         elif operation == "optimize":
-            from .optimizer import optimize_document
+            from ..Documentos.optimizer import optimize_document
             result = optimize_document(doc, *args, **kwargs)
         elif operation == "images":
-            from . import conversion
+            from ..Documentos import conversion
             result = conversion.convert_to_images(doc, *args, **kwargs)
         elif operation == "inspect":
             result = {"pid": os.getpid(), "text": "".join(p.get_text() for p in doc),
@@ -94,10 +94,10 @@ def _pdf_process(conn, operation, raw, password, private_mode, args, kwargs):
 
 def run_pdf_job(parent, text: str, operation: str, doc, *args, **kwargs):
     """Enviar bytes cifrados y parámetros; nunca closures ni objetos Qt."""
-    from .document_io import open_pdf, serialize_pdf
+    from ..Documentos.document_io import open_pdf, serialize_pdf
     raw = serialize_pdf(doc)
     password = getattr(doc, "_editorpdf_password", None)
-    from .privacy import is_private_mode
+    from ..Seguridad.privacy import is_private_mode
     context = multiprocessing.get_context("spawn")
     receive, send = context.Pipe(duplex=False)
     process = context.Process(target=_pdf_process, args=(send, operation, raw, password, is_private_mode(), args, kwargs))

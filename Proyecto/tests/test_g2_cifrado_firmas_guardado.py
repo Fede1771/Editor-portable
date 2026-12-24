@@ -71,7 +71,7 @@ def _byterange_hashes(pdf_bytes: bytes) -> list[str]:
 
 # ------------------------------------------------------------------ H04 cifrado
 def test_h04_save_preserves_aes256_encryption(tmp_path, qapp):
-    from app.doc_tab import DocTab
+    from app.Interfaz.doc_tab import DocTab
     enc_bytes = _make_encrypted_pdf("mi_clave", "mi_owner")
     src = tmp_path / "protegido.pdf"
     src.write_bytes(enc_bytes)
@@ -96,8 +96,8 @@ def test_h04_save_preserves_aes256_encryption(tmp_path, qapp):
 
 
 def test_h04_undo_redo_and_save_preserve_encryption(tmp_path, qapp):
-    from app import operations as ops
-    from app.doc_tab import DocTab
+    from app.Documentos import operations as ops
+    from app.Interfaz.doc_tab import DocTab
     enc_bytes = _make_encrypted_pdf("clave123", "owner123")
     doc = fitz.open("pdf", enc_bytes)
     assert doc.authenticate("clave123") > 0
@@ -120,7 +120,7 @@ def test_h04_undo_redo_and_save_preserve_encryption(tmp_path, qapp):
 
 # ------------------------------------------------------------------ H29 temporal único
 def test_h29_save_does_not_destroy_existing_dot_tmp_file(tmp_path, qapp):
-    from app.doc_tab import DocTab
+    from app.Interfaz.doc_tab import DocTab
     target = tmp_path / "saved.pdf"
     preexisting_tmp = tmp_path / "saved.pdf.tmp"
     preexisting_tmp.write_bytes(b"ARCHIVO_AJENO_IMPORTANTE")
@@ -137,7 +137,7 @@ def test_h29_save_does_not_destroy_existing_dot_tmp_file(tmp_path, qapp):
 
 # ------------------------------------------------------------------ H19 copia anónima conserva estructura
 def test_h19_anonymous_copy_preserves_bookmarks_and_attachments(tmp_path, qapp):
-    from app.security import create_sanitized_copy
+    from app.Seguridad.security import create_sanitized_copy
     doc = fitz.open()
     p1 = doc.new_page()
     p1.insert_text((50, 50), " Capitulo 1")
@@ -170,7 +170,7 @@ def test_h19_anonymous_copy_preserves_bookmarks_and_attachments(tmp_path, qapp):
 
 # ------------------------------------------------------------------ N04 y H49 firmas
 def test_n04_empty_signature_field_is_not_reported_as_cryptographic_signature():
-    from app.forms import document_has_signatures, has_signature_fields
+    from app.Documentos.forms import document_has_signatures, has_signature_fields
     raw = _make_unsigned_sig_pdf()
     doc = fitz.open("pdf", raw)
     try:
@@ -181,8 +181,8 @@ def test_n04_empty_signature_field_is_not_reported_as_cryptographic_signature():
 
 
 def test_h49_signed_document_is_detected_and_unmodified_save_keeps_byterange_bytes(tmp_path, qapp):
-    from app.forms import document_has_signatures
-    from app.doc_tab import DocTab
+    from app.Documentos.forms import document_has_signatures
+    from app.Interfaz.doc_tab import DocTab
     raw = _make_signed_pdf_bytes()
     orig_hashes = _byterange_hashes(raw)
     assert orig_hashes
@@ -201,8 +201,8 @@ def test_h49_signed_document_is_detected_and_unmodified_save_keeps_byterange_byt
 
 def test_h49_compress_and_sanitized_copy_warn_on_signed_pdf(tmp_path, qapp, monkeypatch, no_dialogs):
     from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
-    from app.dialogs import CompressPdfDialog
-    from app.main_window import MainWindow
+    from app.Interfaz.dialogs import CompressPdfDialog
+    from app.Interfaz.main_window import MainWindow
     calls, fns = no_dialogs
     fns["warning"].answer = QMessageBox.No  # El usuario cancela ante la advertencia de firma
     monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: ("", "")))

@@ -12,10 +12,11 @@ from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QApplication
 
-from app import creation, privacy
-from app.doc_tab import DocTab, _DocSnapshot
-from app.privacy import TempManager, set_private_mode
-from app.viewer import PdfView
+from app.Documentos import creation
+from app.Seguridad import privacy
+from app.Interfaz.doc_tab import DocTab, _DocSnapshot
+from app.Seguridad.privacy import TempManager, set_private_mode
+from app.Interfaz.viewer import PdfView
 
 
 # ---------------------------------------------------------------------------

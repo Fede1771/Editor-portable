@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QTextEdit, QVBoxLayout, QWidget,
 )
 
-from . import operations as ops
+from ..Documentos import operations as ops
 from .visual_style import muted_text
 
 
@@ -282,7 +282,7 @@ class CombineDialog(_BaseDialog):
             self._append(f)
 
     def _append(self, path: str):
-        from . import creation
+        from ..Documentos import creation
         if creation.classify(path) is None:
             return
         item = self._Item(path)
@@ -290,7 +290,7 @@ class CombineDialog(_BaseDialog):
         self.list.addItem(item)
 
     def _add(self):
-        from . import creation
+        from ..Documentos import creation
         docs = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation) or os.path.expanduser("~")
         paths, _ = QFileDialog.getOpenFileNames(self, "Agregar archivos", docs, creation.file_filter())
         for p in paths:
@@ -315,7 +315,7 @@ class CombineDialog(_BaseDialog):
         return [self.list.item(i).text() for i in range(self.list.count())]
 
     def mode(self) -> str:
-        from . import creation
+        from ..Documentos import creation
         return creation.IMAGE_MODES[self.image_mode.currentText()]
 
     def _validate(self):
@@ -325,7 +325,7 @@ class CombineDialog(_BaseDialog):
 
 
 def ops_image_modes() -> list[str]:
-    from . import creation
+    from ..Documentos import creation
     return list(creation.IMAGE_MODES)
 
 
@@ -533,7 +533,7 @@ class OcrDialog(_BaseDialog):
 
     def __init__(self, parent=None):
         super().__init__("Reconocimiento de texto (OCR)", parent)
-        from . import ocr
+        from ..OCR import ocr
         self.lang_combo = QComboBox()
         langs = ocr.get_available_languages()
         for name, code in langs.items():
@@ -1325,7 +1325,7 @@ class ComparePdfDialog(QDialog):
             target_edit.setText(path)
 
     def _run_compare(self):
-        from .compare import compare_pdfs, format_compare_report
+        from ..Documentos.compare import compare_pdfs, format_compare_report
 
         pa = self.edit_a.text().strip()
         pb = self.edit_b.text().strip()
@@ -1352,7 +1352,7 @@ class ComparePdfDialog(QDialog):
         if not self._last_result:
             return
         import json
-        from .compare import format_compare_report
+        from ..Documentos.compare import format_compare_report
 
         path, selected_filter = QFileDialog.getSaveFileName(
             self,

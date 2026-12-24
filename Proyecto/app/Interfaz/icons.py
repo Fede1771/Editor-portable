@@ -22,7 +22,7 @@ def resolve_icons_dir() -> str:
             os.path.join(exe_dir, "_internal", "data", "icons"),
             os.path.join(exe_dir, "data", "icons"),
         ])
-    app_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    app_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     candidates.append(os.path.join(app_root, "data", "icons"))
     for cand in candidates:
         if os.path.isdir(cand):
