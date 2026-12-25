@@ -951,9 +951,10 @@ class PdfView(QAbstractScrollArea):
                 color = QColor(255, 140, 0, 130) if idx == self._hit_index else QColor(255, 235, 0, 110)
                 painter.fillRect(hr, color)
 
-            # Selección de texto natural nativa (estilo Acrobat / navegador)
+            # Selección de texto natural nativa usando color de acento del sistema
             if self._selection_line_rects and self._selection_page == i:
-                sel_color = QColor(0, 120, 215, 80)
+                acc = self.palette().color(QPalette.Highlight)
+                sel_color = QColor(acc.red(), acc.green(), acc.blue(), 80)
                 for sr in self._selection_line_rects:
                     vr = self._map_rect(i, sr).translated(target.topLeft())
                     painter.fillRect(vr, sel_color)
@@ -964,8 +965,9 @@ class PdfView(QAbstractScrollArea):
             if hpno in self._page_rects:
                 target_page = self._page_rects[hpno].translated(dx, dy)
                 hr = self._map_rect(hpno, hrect).translated(target_page.topLeft())
-                painter.fillRect(hr, QColor(0, 120, 215, 30))
-                painter.setPen(QPen(QColor(0, 120, 215, 200), 1, Qt.DashLine))
+                acc = self.palette().color(QPalette.Highlight)
+                painter.fillRect(hr, QColor(acc.red(), acc.green(), acc.blue(), 30))
+                painter.setPen(QPen(QColor(acc.red(), acc.green(), acc.blue(), 200), 1, Qt.DashLine))
                 painter.drawRect(hr)
 
         # Dibujar arrastre activo de herramientas
@@ -1126,6 +1128,8 @@ class PdfView(QAbstractScrollArea):
         self._relayout()
         if hasattr(self, "table_toolbar"):
             self._position_table_toolbar()
+        if getattr(self, "_search_bar", None) is not None and self._search_bar.isVisible():
+            self._search_bar.reposition()
 
     def wheelEvent(self, event):
         if event.modifiers() & Qt.ControlModifier:
@@ -1278,9 +1282,10 @@ class PdfView(QAbstractScrollArea):
             if pt is not None:
                 self._table_drag_current_y = max(self._table_drag_start_y, pt.y)
                 delta_y = self._table_drag_current_y - self._table_drag_start_y
+                delta_mm = delta_y * 25.4 / 72.0
                 QToolTip.showText(
                     event.globalPosition().toPoint(),
-                    f"+{delta_y:.0f} pt (soltá para ampliar fila)",
+                    f"+{delta_mm:.1f} mm (soltá para ampliar fila)",
                     self.viewport(),
                 )
                 self.viewport().update()

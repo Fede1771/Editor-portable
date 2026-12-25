@@ -1,13 +1,16 @@
 """Herramientas por tarea y controles que se acomodan sin menús de desborde."""
 import unicodedata
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QRect, QSize, Qt
+from PySide6.QtGui import QIcon, QKeySequence
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QLabel, QLayout, QLineEdit, QListWidget,
-    QListWidgetItem, QToolButton,
-    QVBoxLayout, QHBoxLayout, QMenu, QWidget,
-    QStyle,
+    QDialog, QDialogButtonBox, QHBoxLayout, QLayout, QLineEdit, QListWidget,
+    QListWidgetItem, QMenu, QStyle, QToolButton, QVBoxLayout, QWidget,
 )
+
+from .icons import lucide_icon
+
+QKeySequenceFormat = QKeySequence.NativeText
 
 
 class FlowLayout(QLayout):
@@ -70,7 +73,38 @@ class FlowLayout(QLayout):
         return y + line_height - rect.y() + margins.bottom()
 
 
-from .icons import lucide_icon
+_BUTTON_ICON_MAP = {
+    "Abrir": ("folder-open", QStyle.SP_DialogOpenButton),
+    "Guardar": ("save", QStyle.SP_DialogSaveButton),
+    "Deshacer": ("undo-2", QStyle.SP_ArrowBack),
+    "Rehacer": ("redo-2", QStyle.SP_ArrowForward),
+    "Buscar texto": ("search", QStyle.SP_FileDialogContentsView),
+    "Panel lateral": ("panel-left", QStyle.SP_FileDialogDetailedView),
+    "◀": ("chevron-left", QStyle.SP_ArrowLeft),
+    "▶": ("chevron-right", QStyle.SP_ArrowRight),
+    "Página anterior": ("chevron-left", QStyle.SP_ArrowLeft),
+    "Página siguiente": ("chevron-right", QStyle.SP_ArrowRight),
+    "－": ("minus", None),
+    "＋": ("plus", None),
+    "Ancho": ("move-horizontal", QStyle.SP_TitleBarMaxButton),
+    "Ajustar ancho": ("move-horizontal", QStyle.SP_TitleBarMaxButton),
+    "Página": ("maximize-2", QStyle.SP_TitleBarNormalButton),
+    "Ajustar página": ("maximize-2", QStyle.SP_TitleBarNormalButton),
+    "Seleccionar": ("mouse-pointer-2", None),
+    "Editar texto": ("type", None),
+    "Insertar imagen": ("image-plus", None),
+    "Censurar": ("eye-off", None),
+    "Mano": ("hand", None),
+    "Buscar y censurar": ("search-x", None),
+    "Seleccionar tabla": ("table-2", None),
+}
+
+_GROUP_ICON_MAP = {
+    "Tablas": "table-2",
+    "Anotar": "highlighter",
+    "Páginas": "files",
+    "Documento": "file-cog",
+}
 
 
 class ToolsPanel(QWidget):
@@ -80,77 +114,6 @@ class ToolsPanel(QWidget):
         super().__init__(parent)
         self.setObjectName("ToolsPanel")
         self.setAccessibleName("Herramientas del documento")
-        self.setStyleSheet("""
-            QWidget#ToolsPanel { background: palette(window); border-bottom: 1px solid palette(mid); }
-            QToolButton { padding: 5px 8px; border: 1px solid transparent; border-radius: 5px; min-height: 19px; font-size: 9pt; }
-            QToolButton:hover { background: palette(midlight); }
-            QToolButton:checked { background: palette(alternate-base); color: palette(window-text); border-color: palette(highlight); font-weight: 600; }
-            QToolButton:disabled { color: palette(disabled, window-text); }
-            QToolButton:focus { border-color: palette(highlight); }
-            QToolButton::menu-indicator { subcontrol-position: right center; right: 3px; }
-            QToolButton::menu-button { background: transparent; border: none; width: 14px; }
-            QToolButton[hasMenu="true"] { padding-right: 16px; }
-            QToolButton#BtnMain {
-                padding: 3px 20px 3px 8px;
-                font-weight: 600;
-                font-size: 9pt;
-                border: 1px solid palette(mid);
-                background: palette(button);
-            }
-            QToolButton#BtnMain:hover {
-                background: palette(midlight);
-            }
-            QToolButton#BtnMain::menu-indicator {
-                subcontrol-position: right center;
-                right: 6px;
-            }
-            QCheckBox#ChkFitScreen {
-                color: palette(windowText);
-                font-size: 9pt;
-                padding-left: 3px;
-                padding-right: 4px;
-            }
-            QSpinBox {
-                padding: 1px 2px;
-                border: 1px solid palette(mid);
-                border-radius: 5px;
-                background: palette(base);
-                color: palette(text);
-                font-size: 9pt;
-            }
-            QSpinBox::up-button, QSpinBox::down-button {
-                subcontrol-origin: border;
-                width: 0px;
-                height: 0px;
-                border: none;
-            }
-            QSpinBox:focus {
-                border: 1px solid palette(highlight);
-            }
-            QSpinBox:disabled {
-                color: palette(disabled, text);
-                background: palette(window);
-                border-color: palette(midlight);
-            }
-            QComboBox {
-                padding: 2px 6px;
-                border: 1px solid palette(mid);
-                border-radius: 5px;
-                background: palette(base);
-                color: palette(text);
-                font-size: 9pt;
-            }
-            QComboBox:focus {
-                border: 1px solid palette(highlight);
-            }
-            QLabel#PageTotal {
-                color: palette(windowText);
-                font-size: 9pt;
-                padding: 0 4px;
-            }
-            QMenu { padding: 5px; }
-            QMenu::item { padding: 7px 26px 7px 12px; }
-        """)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 4, 8, 5)
         layout.setSpacing(3)
@@ -164,6 +127,7 @@ class ToolsPanel(QWidget):
         layout.addWidget(self.tools)
         self.groups = {}
         self.current_group = "Editar"
+        self._has_doc = True
 
     @staticmethod
     def button(action, parent=None, text=None):
@@ -175,31 +139,6 @@ class ToolsPanel(QWidget):
         button.setAccessibleName(label)
         tip = action.statusTip() or action.toolTip() or action.text()
         shortcut = action.shortcut().toString(QKeySequenceFormat)
-        lucide_map = {
-            "Abrir": ("folder-open", QStyle.SP_DialogOpenButton),
-            "Guardar": ("save", QStyle.SP_DialogSaveButton),
-            "Deshacer": ("undo-2", QStyle.SP_ArrowBack),
-            "Rehacer": ("redo-2", QStyle.SP_ArrowForward),
-            "Buscar texto": ("search", QStyle.SP_FileDialogContentsView),
-            "Panel lateral": ("panel-left", QStyle.SP_FileDialogDetailedView),
-            "◀": ("chevron-left", QStyle.SP_ArrowLeft),
-            "▶": ("chevron-right", QStyle.SP_ArrowRight),
-            "Página anterior": ("chevron-left", QStyle.SP_ArrowLeft),
-            "Página siguiente": ("chevron-right", QStyle.SP_ArrowRight),
-            "－": ("minus", None),
-            "＋": ("plus", None),
-            "Ancho": ("move-horizontal", QStyle.SP_TitleBarMaxButton),
-            "Ajustar ancho": ("move-horizontal", QStyle.SP_TitleBarMaxButton),
-            "Página": ("maximize-2", QStyle.SP_TitleBarNormalButton),
-            "Ajustar página": ("maximize-2", QStyle.SP_TitleBarNormalButton),
-            "Seleccionar": ("mouse-pointer-2", None),
-            "Editar texto": ("type", None),
-            "Insertar imagen": ("image-plus", None),
-            "Censurar": ("eye-off", None),
-            "Mano": ("hand", None),
-            "Buscar y censurar": ("search-x", None),
-            "Seleccionar tabla": ("table-2", None),
-        }
         is_nav_arrow = label in ("◀", "▶", "Página anterior", "Página siguiente")
         is_compact = is_nav_arrow or label in ("－", "＋", "☰")
         if is_compact:
@@ -207,13 +146,15 @@ class ToolsPanel(QWidget):
             button.setFixedSize(28, 28)
             if is_nav_arrow:
                 button.setIconSize(QSize(14, 14))
+        else:
+            button.setMinimumHeight(28)
 
         def sync_label():
             if is_nav_arrow or label in ("－", "＋"):
                 button.setText("")
             else:
                 button.setText(label)
-            entry = lucide_map.get(label)
+            entry = _BUTTON_ICON_MAP.get(label)
             if entry is not None:
                 icon_name, fallback = entry
                 ic = lucide_icon(icon_name, 16)
@@ -221,8 +162,11 @@ class ToolsPanel(QWidget):
                     ic = button.style().standardIcon(fallback)
                 if not ic.isNull():
                     button.setIcon(ic)
-            button.setToolButtonStyle(Qt.ToolButtonIconOnly if button.property("iconOnly") else Qt.ToolButtonTextBesideIcon)
+            button.setToolButtonStyle(
+                Qt.ToolButtonIconOnly if button.property("iconOnly") else Qt.ToolButtonTextBesideIcon
+            )
             button.setToolTip(tip + (f" ({shortcut})" if shortcut and shortcut not in tip else ""))
+
         action.changed.connect(sync_label)
         sync_label()
         return button
@@ -232,30 +176,25 @@ class ToolsPanel(QWidget):
         self.groups[name] = menu
         entries = [entry if isinstance(entry, tuple) else (entry, None) for entry in actions]
         if name == "Editar":
-            for action, label in entries[:5]:
+            for action, label in entries:
                 self.tools_flow.addWidget(self.button(action, self.tools, label))
             for action, _ in entries:
                 menu.addAction(action)
         else:
-            group_icons = {
-                "Tablas": "table-2",
-                "Anotar": "highlighter",
-                "Páginas": "files",
-                "Documento": "file-cog",
-            }
             button = QToolButton(self.tools)
             button.setProperty("hasMenu", True)
+            button.setMinimumHeight(28)
             button.setText(name)
             button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-            if name in group_icons:
-                button.setProperty("groupIconName", group_icons[name])
-                ic = lucide_icon(group_icons[name], 14)
+            if name in _GROUP_ICON_MAP:
+                button.setProperty("groupIconName", _GROUP_ICON_MAP[name])
+                ic = lucide_icon(_GROUP_ICON_MAP[name], 14)
                 if not ic.isNull():
                     button.setIcon(ic)
             button.setAccessibleName(f"Herramientas de {name.lower()}")
             button.setToolTip(f"{name}: " + ", ".join(label or action.text() for action, label in entries))
             if name == "Tablas":
-                primary, label = entries[0]
+                primary, _label = entries[0]
                 button.setDefaultAction(primary)
                 primary.changed.connect(lambda: button.setText("Tablas"))
                 button.setText("Tablas")
@@ -272,23 +211,56 @@ class ToolsPanel(QWidget):
             self.tools_flow.addWidget(button)
         self._resize_current()
 
+    def set_document_open(self, has_doc: bool):
+        self._has_doc = has_doc
+        self.tools.setVisible(has_doc)
+        for i in range(self.quick_flow.count()):
+            w = self.quick_flow.itemAt(i).widget()
+            if w is None:
+                continue
+            keep_visible = (
+                w.objectName() == "BtnMain"
+                or w.property("fullLabel") == "Abrir"
+            )
+            w.setVisible(has_doc or keep_visible)
+        self._resize_current()
+
+    def refresh_icons(self):
+        for btn in self.findChildren(QToolButton):
+            label = btn.property("fullLabel")
+            if label and label in _BUTTON_ICON_MAP:
+                icon_name, fallback = _BUTTON_ICON_MAP[label]
+                ic = lucide_icon(icon_name, 16)
+                if ic.isNull() and fallback is not None:
+                    ic = btn.style().standardIcon(fallback)
+                if not ic.isNull():
+                    btn.setIcon(ic)
+            elif btn.objectName() == "BtnMain":
+                ic = lucide_icon("file", 16)
+                btn.setIcon(ic if not ic.isNull() else btn.style().standardIcon(QStyle.SP_FileIcon))
+            g_icon = btn.property("groupIconName")
+            if g_icon and self.width() - 16 >= 800:
+                ic = lucide_icon(g_icon, 14)
+                if not ic.isNull():
+                    btn.setIcon(ic)
+
     def choose(self, name):
         if name in self.groups:
             self.current_group = name
 
     def _resize_current(self):
-        from PySide6.QtGui import QIcon
         available = max(1, self.width() - 16)
-        compact = available < 1000
-        narrow = available < 720
+        compact = available < 1100
         for button in self.quick.findChildren(QToolButton):
             label = button.property("fullLabel")
             if label:
                 only = label in ("Deshacer", "Rehacer") or compact and label in (
-                    "Abrir", "Guardar", "Buscar texto", "Panel lateral", "Ancho", "Página", "Ajustar ancho", "Ajustar página")
+                    "Abrir", "Guardar", "Buscar texto", "Panel lateral", "Ancho", "Página", "Ajustar ancho", "Ajustar página"
+                )
                 button.setProperty("iconOnly", only)
-                button.setToolButtonStyle(Qt.ToolButtonIconOnly if only else Qt.ToolButtonTextBesideIcon)
-                button.setVisible(not (narrow and label in ("Deshacer", "Rehacer")))
+                button.setToolButtonStyle(
+                    Qt.ToolButtonIconOnly if only else Qt.ToolButtonTextBesideIcon
+                )
         for button in self.tools.findChildren(QToolButton):
             g_icon = button.property("groupIconName")
             if g_icon:
@@ -301,23 +273,19 @@ class ToolsPanel(QWidget):
                         button.setIcon(ic)
                     button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.quick.setFixedHeight(34)
-        self.tools.setFixedHeight(max(32, self.tools_flow.heightForWidth(available)))
+        if self._has_doc:
+            self.tools.setFixedHeight(max(32, self.tools_flow.heightForWidth(available)))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._resize_current()
 
 
-# Usar el mismo formato nativo en botones y en el buscador.
-from PySide6.QtGui import QKeySequence
-QKeySequenceFormat = QKeySequence.NativeText
-
-
 class ToolFinder(QDialog):
     def __init__(self, actions, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Buscar herramienta")
-        self.resize(540, 440)
+        self.resize(540, 420)
         self.chosen_action = None
         self.actions = list(dict.fromkeys(actions))
         layout = QVBoxLayout(self)
@@ -328,8 +296,9 @@ class ToolFinder(QDialog):
         self.items.setAccessibleName("Herramientas disponibles")
         layout.addWidget(self.search)
         layout.addWidget(self.items)
-        layout.addWidget(QLabel("Las opciones atenuadas no están disponibles en el documento actual."))
-        buttons = QDialogButtonBox(QDialogButtonBox.Open | QDialogButtonBox.Cancel)
+        buttons = QDialogButtonBox()
+        self.btn_use = buttons.addButton("Usar", QDialogButtonBox.AcceptRole)
+        self.btn_cancel = buttons.addButton("Cancelar", QDialogButtonBox.RejectRole)
         buttons.accepted.connect(self._pick)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -343,13 +312,24 @@ class ToolFinder(QDialog):
     def _normal(text):
         return "".join(c for c in unicodedata.normalize("NFD", text.casefold()) if unicodedata.category(c) != "Mn")
 
+    @staticmethod
+    def _display_label(action):
+        clean = action.text().replace("&", "").strip()
+        if len(clean) <= 2:
+            fallback = (action.statusTip() or action.toolTip() or clean).strip()
+            if fallback:
+                return fallback
+        return clean
+
     def _filter(self, query):
         self.items.clear()
+        q = self._normal(query)
         for action in self.actions:
-            if self._normal(query) not in self._normal(action.text() + " " + action.toolTip()):
+            display = self._display_label(action)
+            if q not in self._normal(display + " " + action.text() + " " + action.toolTip()):
                 continue
             shortcut = action.shortcut().toString(QKeySequenceFormat)
-            label = action.text().replace("&", "") + (f"    {shortcut}" if shortcut else "")
+            label = display + (f"    {shortcut}" if shortcut else "")
             item = QListWidgetItem(label)
             item.setData(Qt.UserRole, action)
             if not action.isEnabled():

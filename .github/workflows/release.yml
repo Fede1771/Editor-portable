@@ -43,5 +43,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          if ($tag -ne '2.2.1') { throw "Unexpected tag $tag" }
-          gh release create $tag Programa/EditorPDFPortable.zip Programa/EditorPDFPortable.zip.sha256 --title "Editor PDF Portable $tag" --notes-file "docs/releases/$tag.md" --latest
+          if ($tag -notmatch '^\d+\.\d+\.\d+$') { throw "Unexpected tag $tag" }
+          $notesFile = "docs/releases/$tag.md"
+          if (-not (Test-Path -LiteralPath $notesFile)) { throw "Missing release notes: $notesFile" }
+          gh release create $tag Programa/EditorPDFPortable.zip Programa/EditorPDFPortable.zip.sha256 --title "Editor PDF Portable $tag" --notes-file $notesFile --latest

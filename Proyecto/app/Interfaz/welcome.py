@@ -1,11 +1,8 @@
 """Pantalla de bienvenida y documentos recientes (Empty State minimalista)."""
 import os
-from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, Signal
-from ..Infraestructura.settings_store import app_settings
-from .visual_style import muted_text
-from PySide6.QtGui import QCursor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QCursor, QFont
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -20,8 +17,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-SETTINGS_ORG = "EditorPDFPortable"
-SETTINGS_APP = "Settings"
+from ..Infraestructura.settings_store import app_settings
+from .icons import lucide_icon
+from .visual_style import muted_text
+
 KEY_RECENT_FILES = "recent_files"
 MAX_RECENT_FILES = 8
 
@@ -63,49 +62,47 @@ def clear_recent_files() -> None:
 class RecentFileItem(QWidget):
     """Fila para un documento reciente con nombre y ruta."""
 
-    openRequested = Signal(str)
-
     def __init__(self, file_path: str, parent=None):
         super().__init__(parent)
         self.file_path = file_path
         self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(12)
 
-        icon_lbl = QLabel()
-        icon_lbl.setPixmap(self.style().standardIcon(QStyle.SP_FileIcon).pixmap(24, 24))
-        icon_font = QFont()
-        icon_font.setPointSize(16)
-        icon_lbl.setFont(icon_font)
+        self.icon_lbl = QLabel()
+        self._apply_icon()
 
         text_layout = QVBoxLayout()
         text_layout.setSpacing(2)
 
         name_lbl = QLabel(os.path.basename(file_path))
-        name_font = QFont()
-        name_font.setPointSize(10)
+        name_font = QFont(self.font())
         name_font.setBold(True)
         name_lbl.setFont(name_font)
-
-        path_lbl = QLabel(os.path.dirname(file_path))
-        path_font = QFont()
-        path_font.setPointSize(8)
-        path_lbl.setFont(path_font)
-        path_lbl.setToolTip(os.path.dirname(file_path))
         name_lbl.setToolTip(os.path.basename(file_path))
-        path_lbl.setStyleSheet(f"color: {muted_text(self)};")
+
+        self.path_lbl = QLabel(os.path.dirname(file_path))
+        self.path_lbl.setToolTip(os.path.dirname(file_path))
+        self.path_lbl.setStyleSheet(f"color: {muted_text(self)};")
 
         text_layout.addWidget(name_lbl)
-        text_layout.addWidget(path_lbl)
+        text_layout.addWidget(self.path_lbl)
 
-        layout.addWidget(icon_lbl)
+        layout.addWidget(self.icon_lbl)
         layout.addLayout(text_layout, 1)
 
-    def mousePressEvent(self, e):
-        if e.button() == Qt.LeftButton:
-            self.openRequested.emit(self.file_path)
+    def _apply_icon(self):
+        ic = lucide_icon("file", 18)
+        if ic.isNull():
+            ic = self.style().standardIcon(QStyle.SP_FileIcon)
+        self.icon_lbl.setPixmap(ic.pixmap(18, 18))
+
+    def refresh_theme(self):
+        self._apply_icon()
+        self.path_lbl.setStyleSheet(f"color: {muted_text(self)};")
 
 
 class WelcomeWidget(QWidget):
@@ -121,58 +118,62 @@ class WelcomeWidget(QWidget):
         self._init_ui()
 
     def _init_ui(self):
-        main_layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+
+        scroll = QScrollArea(self)
+        scroll.setObjectName("WelcomeScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+
+        content = QWidget()
+        main_layout = QVBoxLayout(content)
         main_layout.setAlignment(Qt.AlignCenter)
         main_layout.setContentsMargins(20, 20, 20, 20)
 
         card = QFrame()
+        card.setMinimumWidth(440)
         card.setMaximumWidth(580)
-        card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
 
         card_layout = QVBoxLayout(card)
         card_layout.setSpacing(16)
-        card_layout.setContentsMargins(30, 30, 30, 30)
+        card_layout.setContentsMargins(28, 28, 28, 28)
 
         # Encabezado
         header_layout = QVBoxLayout()
         header_layout.setAlignment(Qt.AlignCenter)
-        header_layout.setSpacing(6)
+        header_layout.setSpacing(8)
 
         title_lbl = QLabel("Editor PDF Portable")
-        title_font = QFont()
-        title_font.setPointSize(18)
+        title_font = QFont(self.font())
+        base_pt = title_font.pointSizeF() if title_font.pointSizeF() > 0 else 10.0
+        title_font.setPointSizeF(base_pt * 1.6)
         title_font.setBold(True)
         title_lbl.setFont(title_font)
         title_lbl.setAlignment(Qt.AlignCenter)
 
-        sub_lbl = QLabel("Abrí, editá y combiná archivos PDF en tu equipo.")
-        sub_font = QFont()
-        sub_font.setPointSize(10)
-        sub_lbl.setFont(sub_font)
-        sub_lbl.setStyleSheet(f"color: {muted_text(self)};")
-        sub_lbl.setAlignment(Qt.AlignCenter)
+        self.sub_lbl = QLabel("Trabajá con tus PDF localmente, sin subir archivos.")
+        self.sub_lbl.setStyleSheet(f"color: {muted_text(self)};")
+        self.sub_lbl.setAlignment(Qt.AlignCenter)
+        self.sub_lbl.setWordWrap(True)
+        self.sub_lbl.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Minimum)
 
         header_layout.addWidget(title_lbl)
-        header_layout.addWidget(sub_lbl)
+        header_layout.addWidget(self.sub_lbl)
         card_layout.addLayout(header_layout)
 
         # Zona central de acción
-        drop_box = QFrame()
-        drop_box.setObjectName("WelcomeDropZone")
-        drop_box.setFrameShape(QFrame.StyledPanel)
-        drop_box.setStyleSheet("""
-            QFrame#WelcomeDropZone {
-                border: 1px dashed palette(mid);
-                border-radius: 10px;
-                background: palette(base);
-            }
-        """)
-        drop_layout = QVBoxLayout(drop_box)
+        self.drop_box = QFrame()
+        self.drop_box.setObjectName("WelcomeDropZone")
+        self.drop_box.setFrameShape(QFrame.StyledPanel)
+        self.drop_box.setProperty("dragActive", False)
+        drop_layout = QVBoxLayout(self.drop_box)
         drop_layout.setAlignment(Qt.AlignCenter)
-        drop_layout.setSpacing(18)
+        drop_layout.setSpacing(16)
         drop_layout.setContentsMargins(24, 24, 24, 24)
 
-        drop_msg = QLabel("Arrastrá archivos PDF aquí o abrí uno desde tu equipo.")
+        drop_msg = QLabel("Arrastrá un PDF acá")
         drop_msg.setAlignment(Qt.AlignCenter)
         drop_layout.addWidget(drop_msg)
 
@@ -182,24 +183,24 @@ class WelcomeWidget(QWidget):
 
         self.btn_open = QPushButton("Abrir archivo PDF…")
         self.btn_open.setObjectName("WelcomeOpen")
-        self.btn_open.setIcon(self.style().standardIcon(QStyle.SP_DialogOpenButton))
         self.btn_open.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_open.setFixedHeight(34)
+        self.btn_open.setMinimumHeight(34)
         self.btn_open.setToolTip("Abrir archivo PDF existente (Ctrl+O)")
         self.btn_open.clicked.connect(self.openFileRequested.emit)
         btn_row.addWidget(self.btn_open)
 
         self.btn_combine = QPushButton("Combinar archivos…")
         self.btn_combine.setObjectName("WelcomeCombine")
-        self.btn_combine.setIcon(self.style().standardIcon(QStyle.SP_FileDialogDetailedView))
         self.btn_combine.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_combine.setFixedHeight(34)
+        self.btn_combine.setMinimumHeight(34)
         self.btn_combine.setToolTip("Unir varios archivos PDF o imágenes en un solo documento (Ctrl+Shift+N)")
         self.btn_combine.clicked.connect(self.combineRequested.emit)
         btn_row.addWidget(self.btn_combine)
 
+        self._apply_button_icons()
+
         drop_layout.addLayout(btn_row)
-        card_layout.addWidget(drop_box)
+        card_layout.addWidget(self.drop_box)
 
         # Sección de archivos recientes
         self.recents_box = QWidget()
@@ -209,19 +210,15 @@ class WelcomeWidget(QWidget):
 
         recents_header = QHBoxLayout()
         rec_title = QLabel("Documentos recientes")
-        rec_font = QFont()
+        rec_font = QFont(self.font())
         rec_font.setBold(True)
         rec_title.setFont(rec_font)
         recents_header.addWidget(rec_title)
 
         recents_header.addStretch()
         btn_clear = QPushButton("Limpiar historial")
+        btn_clear.setObjectName("WelcomeClearRecents")
         btn_clear.setAccessibleName("Limpiar historial de documentos recientes")
-        btn_clear.setStyleSheet(
-            f"QPushButton {{ border: 1px solid transparent; border-radius: 4px; color: {muted_text(self)}; font-size: 9pt; padding: 4px 8px; background: transparent; }}"
-            "QPushButton:hover { background: palette(midlight); color: palette(window-text); }"
-            "QPushButton:focus { border: 1px solid palette(highlight); color: palette(window-text); }"
-        )
         btn_clear.setCursor(QCursor(Qt.PointingHandCursor))
         btn_clear.clicked.connect(self._on_clear_recents)
         recents_header.addWidget(btn_clear)
@@ -229,15 +226,10 @@ class WelcomeWidget(QWidget):
         self.recents_layout.addLayout(recents_header)
 
         self.recents_list = QListWidget()
+        self.recents_list.setObjectName("WelcomeRecents")
         self.recents_list.setAccessibleName("Documentos recientes")
         self.recents_list.setSelectionMode(QListWidget.SingleSelection)
-        self.recents_list.setMaximumHeight(200)
-        self.recents_list.setStyleSheet(
-            "QListWidget { border: 1px solid palette(mid); border-radius: 6px; background: palette(base); }"
-            "QListWidget:focus { border: 1px solid palette(highlight); }"
-            "QListWidget::item:hover { background: palette(alternate-base); }"
-            "QListWidget::item:selected { background: palette(midlight); color: palette(text); }"
-        )
+        self.recents_list.setMaximumHeight(240)
         self.recents_list.itemActivated.connect(self._on_recent_item)
         self.recents_list.itemClicked.connect(self._on_recent_item)
         self.recents_layout.addWidget(self.recents_list)
@@ -245,7 +237,52 @@ class WelcomeWidget(QWidget):
         card_layout.addWidget(self.recents_box)
 
         main_layout.addWidget(card)
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
         self.refresh_recents()
+
+    def _apply_button_icons(self):
+        ic_open = lucide_icon("folder-open", 16)
+        self.btn_open.setIcon(ic_open if not ic_open.isNull() else self.style().standardIcon(QStyle.SP_DialogOpenButton))
+        ic_comb = lucide_icon("files", 16)
+        self.btn_combine.setIcon(
+            ic_comb if not ic_comb.isNull() else self.style().standardIcon(QStyle.SP_FileDialogDetailedView)
+        )
+
+    def refresh_theme(self):
+        self.sub_lbl.setStyleSheet(f"color: {muted_text(self)};")
+        self._apply_button_icons()
+        for i in range(self.recents_list.count()):
+            w = self.recents_list.itemWidget(self.recents_list.item(i))
+            if isinstance(w, RecentFileItem):
+                w.refresh_theme()
+
+    def _set_drag_active(self, active: bool):
+        self.drop_box.setProperty("dragActive", active)
+        self.drop_box.style().unpolish(self.drop_box)
+        self.drop_box.style().polish(self.drop_box)
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            self._set_drag_active(True)
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragLeaveEvent(self, event):
+        self._set_drag_active(False)
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event):
+        self._set_drag_active(False)
+        if event.mimeData().hasUrls():
+            pdfs = [u.toLocalFile() for u in event.mimeData().urls() if u.toLocalFile().lower().endswith(".pdf")]
+            if pdfs:
+                for p in pdfs:
+                    self.openRecentRequested.emit(p)
+                event.acceptProposedAction()
+                return
+        event.ignore()
 
     def refresh_recents(self):
         self.recents_list.clear()
@@ -259,8 +296,7 @@ class WelcomeWidget(QWidget):
             item = QListWidgetItem()
             item.setData(Qt.UserRole, path)
             widget = RecentFileItem(path)
-            widget.openRequested.connect(self.openRecentRequested.emit)
-            item.setSizeHint(QSize(0, 48))
+            item.setSizeHint(QSize(0, 50))
             self.recents_list.addItem(item)
             self.recents_list.setItemWidget(item, widget)
 

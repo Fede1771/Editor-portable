@@ -433,20 +433,28 @@ class SecurityBanner(QFrame):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._is_cleaned = False
         self.setStyleSheet(self._warn_style())
+
+        from ..Interfaz.icons import lucide_icon
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(8, 4, 8, 4)
         layout.setSpacing(10)
 
-        self.icon_lbl = QLabel("Aviso")
-        self.icon_lbl.setStyleSheet("font-weight: 700; font-size: 9pt;")
+        self.icon_lbl = QLabel()
+        warn_ic = lucide_icon("triangle-exclamation-point", 16)
+        if not warn_ic.isNull():
+            self.icon_lbl.setPixmap(warn_ic.pixmap(16, 16))
+        else:
+            self.icon_lbl.setText("!")
         layout.addWidget(self.icon_lbl)
 
         self.msg_lbl = QLabel("")
         self.msg_lbl.setTextFormat(Qt.RichText)
+        self.msg_lbl.setWordWrap(True)
         self.msg_lbl.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-        layout.addWidget(self.msg_lbl)
+        layout.addWidget(self.msg_lbl, 1)
 
         self.btn_sanitize = QPushButton("Desactivar y limpiar scripts")
         self.btn_sanitize.setObjectName("btn_sanitize")
@@ -454,36 +462,58 @@ class SecurityBanner(QFrame):
         self.btn_sanitize.clicked.connect(self.sanitizeRequested.emit)
         layout.addWidget(self.btn_sanitize)
 
-        btn_close = QPushButton("×")
-        btn_close.setObjectName("btn_close")
-        btn_close.setAccessibleName("Cerrar aviso de seguridad")
-        btn_close.setToolTip("Ocultar aviso de seguridad")
-        btn_close.setCursor(QCursor(Qt.PointingHandCursor))
-        btn_close.clicked.connect(self.hide)
-        layout.addWidget(btn_close)
+        self.btn_close = QPushButton()
+        self.btn_close.setObjectName("btn_close")
+        close_ic = lucide_icon("x", 16)
+        if not close_ic.isNull():
+            self.btn_close.setIcon(close_ic)
+        else:
+            self.btn_close.setText("×")
+        self.btn_close.setAccessibleName("Cerrar aviso de seguridad")
+        self.btn_close.setToolTip("Ocultar aviso de seguridad")
+        self.btn_close.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_close.clicked.connect(self.hide)
+        layout.addWidget(self.btn_close)
 
         self.hide()
+
+    def refresh_theme(self):
+        from ..Interfaz.icons import lucide_icon
+        self.setStyleSheet(self._clean_style() if self._is_cleaned else self._warn_style())
+        close_ic = lucide_icon("x", 16)
+        if not close_ic.isNull():
+            self.btn_close.setIcon(close_ic)
+        if not self._is_cleaned:
+            warn_ic = lucide_icon("triangle-exclamation-point", 16)
+            if not warn_ic.isNull():
+                self.icon_lbl.setPixmap(warn_ic.pixmap(16, 16))
 
     def show_threats(self, sec_info: dict):
         details = sec_info.get("threat_details", [])
         if not details:
             self.hide()
             return
-        # N03/H44: restaurar siempre estilo de advertencia, icono, botón y escapar entradas no confiables
+        from ..Interfaz.icons import lucide_icon
+        self._is_cleaned = False
         self.setStyleSheet(self._warn_style())
-        self.icon_lbl.setText("Aviso")
+        warn_ic = lucide_icon("triangle-exclamation-point", 16)
+        if not warn_ic.isNull():
+            self.icon_lbl.setPixmap(warn_ic.pixmap(16, 16))
+        else:
+            self.icon_lbl.setText("!")
         self.btn_sanitize.show()
-        escaped_summary = " · ".join(html.escape(_visible_literal(str(d))) for d in details)
+        escaped_summary = ", ".join(html.escape(_visible_literal(str(d))) for d in details)
         self.msg_lbl.setText(
-            f"<b>Seguridad:</b> {escaped_summary}. "
-            "<i>(No se ejecutan scripts dentro del visor)</i>"
+            f"Este PDF contiene acciones automáticas o scripts bloqueados ({escaped_summary})."
         )
+        self.msg_lbl.setToolTip("No se ejecutan scripts dentro del visor.")
         self.show()
 
     def show_cleaned(self):
+        self._is_cleaned = True
         self.setStyleSheet(self._clean_style())
         self.icon_lbl.setText("Listo")
-        self.msg_lbl.setText("<b>Documento sanitizado con éxito:</b> Los scripts y acciones automáticas detectados fueron removidos.")
+        self.msg_lbl.setText("Se quitaron los scripts y acciones automáticas detectados.")
         self.btn_sanitize.hide()
         self.show()
 

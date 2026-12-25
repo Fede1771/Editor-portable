@@ -1,18 +1,18 @@
 """Barra de búsqueda flotante moderna estilo navegador (Ctrl+F)."""
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QToolButton,
-    QStyle,
 )
+
+from .icons import lucide_icon
 
 
 class FloatingSearchBar(QFrame):
-    """Barra flotante compacta para búsqueda dentro del documento."""
+    """Barra flotante compacta superpuesta sobre el visor."""
 
     findNext = Signal()
     findPrev = Signal()
@@ -23,44 +23,7 @@ class FloatingSearchBar(QFrame):
         super().__init__(parent)
         self.setFrameShape(QFrame.StyledPanel)
         self.setObjectName("FloatingSearchBar")
-        self.setStyleSheet("""
-            QFrame#FloatingSearchBar {
-                background-color: palette(base);
-                border: 1px solid palette(mid);
-                border-radius: 6px;
-                padding: 2px 4px;
-            }
-            QLineEdit {
-                background: transparent;
-                border: none;
-                color: palette(text);
-                padding: 3px 6px;
-                min-width: 170px;
-                font-size: 9pt;
-            }
-            QLabel {
-                color: palette(window-text);
-                padding: 0 4px;
-                font-size: 8.5pt;
-            }
-            QToolButton {
-                background: transparent;
-                border: none;
-                border-radius: 3px;
-                color: palette(button-text);
-                padding: 3px 6px;
-                font-size: 9pt;
-            }
-            QToolButton:hover {
-                background: palette(midlight);
-            }
-            QToolButton:focus { border: 1px solid palette(highlight); }
-            QLineEdit:focus { border-bottom: 1px solid palette(highlight); }
-            QToolButton:pressed {
-                background: palette(highlight);
-                color: palette(highlighted-text);
-            }
-        """)
+        self.setAutoFillBackground(True)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(6, 4, 6, 4)
@@ -74,8 +37,6 @@ class FloatingSearchBar(QFrame):
 
         self.lbl_count = QLabel("")
         self.lbl_count.setAlignment(Qt.AlignCenter)
-
-        from .icons import lucide_icon
 
         self.btn_prev = QToolButton()
         self.btn_prev.setIcon(lucide_icon("chevron-up", 16))
@@ -103,9 +64,21 @@ class FloatingSearchBar(QFrame):
 
         self.hide()
 
+    def reposition(self):
+        parent = self.parentWidget()
+        if parent is None:
+            return
+        self.adjustSize()
+        margin = 12
+        w = min(self.sizeHint().width(), max(220, parent.width() - margin * 2))
+        self.setFixedWidth(w)
+        x = max(margin, parent.width() - w - margin)
+        self.move(x, margin)
+
     def show_and_focus(self, initial_text: str = ""):
         if initial_text:
             self.edit.setText(initial_text)
+        self.reposition()
         self.show()
         self.raise_()
         self.edit.setFocus()
@@ -120,6 +93,7 @@ class FloatingSearchBar(QFrame):
             self.lbl_count.setText("Sin resultados" if self.edit.text().strip() else "")
         else:
             self.lbl_count.setText(f"{current} de {total}")
+        self.reposition()
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Escape:

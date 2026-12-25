@@ -3,17 +3,15 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-import shutil
 import sys
-import tempfile
 
 import pymupdf as fitz
-from PySide6.QtCore import QStandardPaths, Qt
+from PySide6.QtCore import QEvent, QStandardPaths, Qt
 from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QKeySequence
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog, QInputDialog, QLabel,
-    QLineEdit, QMainWindow, QMenu, QMessageBox, QSizePolicy, QSpinBox, QStackedWidget,
-    QStyle, QTabWidget, QToolBar, QToolButton, QWidget, QHBoxLayout, QVBoxLayout,
+    QApplication, QColorDialog, QComboBox, QDialog, QFileDialog, QInputDialog, QLabel,
+    QLineEdit, QMainWindow, QMenu, QMessageBox, QSpinBox, QStackedWidget,
+    QStyle, QTabWidget, QToolButton, QWidget, QHBoxLayout, QVBoxLayout,
 )
 
 from ..Documentos import content_ops as cops
@@ -21,18 +19,17 @@ from ..Documentos import creation
 from ..OCR import ocr
 from ..Documentos import operations as ops
 from ..Documentos import table_edit
-from ..Documentos import optimizer as opt
 from ..Documentos import annotations as annot_mod
 from ..Documentos import forms as forms_mod
-from ..Infraestructura.background import run_blocking, run_pdf_job
+from ..Infraestructura.background import run_blocking, run_pdf_job  # noqa: F401 - run_blocking verificado por tests
 from .dialogs import (
-    AddLinkDialog, AddNoteDialog, AddTextDialog, CombineDialog, ComparePdfDialog, CompressPdfDialog,
+    AddLinkDialog, AddNoteDialog, CombineDialog, ComparePdfDialog, CompressPdfDialog,
     ConvertImagesDialog, CropDialog, ExpandTableDialog, FillFormsDialog, FindRedactDialog, HeaderFooterDialog,
-    OcrDialog, OcrVerifyDialog, OptimizeDialog, RedactionAuditDialog, SplitDialog, TextEditDialog, WatermarkDialog,
+    OcrDialog, OcrVerifyDialog, RedactionAuditDialog, SplitDialog, TextEditDialog, WatermarkDialog,
 )
 from .doc_tab import DocTab
 from ..Documentos.document_io import detect_digital_signatures, serialize_pdf
-from .icons import lucide_icon
+from .icons import clear_icon_cache, lucide_icon
 from ..Seguridad.privacy import TempManager, is_private_mode, set_private_mode
 from .welcome import WelcomeWidget, add_recent_file, get_recent_files, clear_recent_files
 from .viewer import (
@@ -52,6 +49,7 @@ class MainWindow(QMainWindow):
         self.resize(1250, 820)
         self.setAcceptDrops(True)
         self._current_tool = TOOL_SELECT
+        self._applying_theme = False
 
         icon_candidates = [
             Path(sys.executable).parent / "_internal" / "data" / "app_icon.png" if getattr(sys, "frozen", False) else None,
@@ -85,13 +83,37 @@ class MainWindow(QMainWindow):
         self._register_shortcuts()
         self.menuBar().setVisible(False)
         self.status_pages = QLabel("")
-        self.status_msg = QLabel("Abrí un PDF con Ctrl+O o arrastralo a la ventana")
+        self.status_msg = QLabel("")
         self.statusBar().addWidget(self.status_msg, 1)
         self.statusBar().addPermanentWidget(self.status_pages)
         self._sync_private_mode_ui()
         self._update_controls()
         from .visual_style import apply_editor_style
-        apply_editor_style(self)
+        self._applying_theme = True
+        try:
+            apply_editor_style(self)
+        finally:
+            self._applying_theme = False
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.PaletteChange, QEvent.ApplicationPaletteChange) and not getattr(self, "_applying_theme", False):
+            self._applying_theme = True
+            try:
+                from .visual_style import apply_editor_style
+                clear_icon_cache()
+                apply_editor_style(self)
+                self._refresh_action_icons()
+                if hasattr(self, "tools_panel"):
+                    self.tools_panel.refresh_icons()
+                if hasattr(self, "welcome"):
+                    self.welcome.refresh_theme()
+                for i in range(self.tabs.count()):
+                    w = self.tabs.widget(i)
+                    if isinstance(w, DocTab) and hasattr(w, "security_banner"):
+                        w.security_banner.refresh_theme()
+            finally:
+                self._applying_theme = False
 
     # ---------------------------------------------------------------- acciones
     def _act(self, text, slot, shortcut=None, tip=None, checkable=False):
@@ -159,7 +181,7 @@ class MainWindow(QMainWindow):
         self.a_tool_pan = self._act("Mano", lambda: self._set_active_tool(TOOL_PAN), "H", "Desplazar con la mano", checkable=True)
         self.a_tool_select = self._act("Seleccionar", lambda: self._set_active_tool(TOOL_SELECT), "V", "Seleccionar y copiar texto", checkable=True)
         self.a_tool_text = self._act("Editar texto", lambda: self._set_active_tool(TOOL_TEXT), "T", "Editar texto existente o insertar un cuadro de texto", checkable=True)
-        self.a_tool_redact = self._act("Censurar", lambda: self._set_active_tool(TOOL_REDACT), "R", "Censurar / Redactar permanentemente", checkable=True)
+        self.a_tool_redact = self._act("Censurar", lambda: self._set_active_tool(TOOL_REDACT), "R", "Censurar contenido de forma permanente", checkable=True)
         self.a_tool_image = self._act("Imagen", lambda: self._set_active_tool(TOOL_IMAGE), "I", "Insertar imagen en la página", checkable=True)
         self.a_tool_table = self._act("Tablas", lambda: self._set_active_tool(TOOL_TABLE), "B", "Seleccionar una celda para insertar filas, columnas o cambiar su alto", checkable=True)
         self.a_tool_link = self._act("Enlace", lambda: self._set_active_tool(TOOL_LINK), "L", "Insertar enlace web o salto de página", checkable=True)
@@ -169,8 +191,8 @@ class MainWindow(QMainWindow):
         self.a_tool_strikeout = self._act("Tachar", lambda: self._set_active_tool(TOOL_STRIKEOUT), "Shift+K", "Tachar texto", checkable=True)
         self.a_tool_note = self._act("Nota", lambda: self._set_active_tool(TOOL_NOTE), "N", "Agregar nota adhesiva o comentario", checkable=True)
 
-        self.a_fill_forms = self._act("Completar campos de formulario…", self.fill_form_fields, None, "Inspeccionar y editar campos de formulario (AcroForms)")
-        self.a_flatten_forms = self._act("Aplanar formulario (Flatten)…", self.flatten_form_fields, None, "Convertir campos interactivos en contenido estático fijo")
+        self.a_fill_forms = self._act("Completar campos de formulario…", self.fill_form_fields, None, "Completar los campos del formulario del documento")
+        self.a_flatten_forms = self._act("Fijar campos del formulario…", self.flatten_form_fields, None, "Convertir los campos del formulario en texto definitivo")
 
         self.tool_group = QActionGroup(self)
         self.tool_group.setExclusive(True)
@@ -190,15 +212,14 @@ class MainWindow(QMainWindow):
 
         # OCR, Compresión y Optimización
         self.a_ocr = self._act("Reconocer texto con OCR…", self.run_ocr, None, "Convertir documento escaneado a PDF con texto buscable")
-        self.a_compress = self._act("Comprimir PDF…", self.compress_document, "Ctrl+Shift+C", "Reducir tamaño del PDF con perfiles específicos para pólizas y siniestros")
-        self.a_optimize = self.a_compress
+        self.a_compress = self._act("Comprimir PDF…", self.compress_document, "Ctrl+Shift+C", "Reducir el tamaño del archivo PDF")
         self.a_attachments = self._act("Archivos adjuntos…", self.show_attachments, "Ctrl+Shift+A", "Ver y gestionar los archivos adjuntos incrustados en el PDF")
         self.a_audit_redaction = self._act("Auditar censura y metadatos…", self.audit_redaction, None, "Verificar rastros de texto censurado, metadatos y adjuntos")
         self.a_compare = self._act("Comparar con otro PDF…", self.compare_with_pdf, None, "Comparar página por página contra otra versión del documento")
 
         # Privacidad y Cero Huella
-        self.a_private_mode = self._act("Sesión privada", self.toggle_private_mode, None, "Cero persistencia: no guarda historial ni rutas en el registro", checkable=True)
-        self.a_clear_privacy = self._act("Limpiar historial y temporales…", self.clear_all_traces_now, None, "Destruir de inmediato archivos temporales e historial")
+        self.a_private_mode = self._act("Sesión privada", self.toggle_private_mode, None, "No guarda historial ni rutas en el registro", checkable=True)
+        self.a_clear_privacy = self._act("Limpiar historial y temporales…", self.clear_all_traces_now, None, "Borrar ahora el historial y los archivos temporales")
 
         self.utility_actions = [
             self.a_export_images, self.a_ocr, self.a_compress,
@@ -206,6 +227,22 @@ class MainWindow(QMainWindow):
             self.a_audit_redaction, self.a_compare,
         ]
 
+        self._refresh_action_icons()
+
+        self.tool_actions = [
+            self.a_tool_pan, self.a_tool_select, self.a_tool_text, self.a_tool_redact,
+            self.a_tool_image, self.a_tool_table, self.a_tool_link, self.a_tool_pen,
+            self.a_tool_highlight, self.a_tool_underline, self.a_tool_strikeout, self.a_tool_note,
+            self.a_find_redact, self.a_extract_imgs,
+        ]
+
+        self.page_actions = [
+            self.a_insert, self.a_blank, self.a_replace, self.a_extract, self.a_delete, self.a_dup,
+            self.a_pg_rot_l, self.a_pg_rot_r, self.a_move_up, self.a_move_down, self.a_split,
+            self.a_crop, self.a_expand_table, self.a_watermark, self.a_background, self.a_header,
+        ]
+
+    def _refresh_action_icons(self):
         for act, ic_name in (
             (self.a_open, "folder-open"),
             (self.a_save, "save"),
@@ -227,23 +264,20 @@ class MainWindow(QMainWindow):
             (self.a_dup, "copy"),
             (self.a_delete, "trash"),
             (self.a_blank, "file-plus"),
+            (self.a_tool_select, "mouse-pointer-2"),
+            (self.a_tool_text, "type"),
+            (self.a_tool_image, "image-plus"),
+            (self.a_tool_redact, "eye-off"),
+            (self.a_tool_pan, "hand"),
+            (self.a_tool_table, "table-2"),
+            (self.a_tool_link, "link"),
+            (self.a_tool_pen, "pen-line"),
+            (self.a_tool_highlight, "highlighter"),
+            (self.a_tool_note, "message-square"),
         ):
             ic = lucide_icon(ic_name, 16)
             if not ic.isNull():
                 act.setIcon(ic)
-
-        self.tool_actions = [
-            self.a_tool_pan, self.a_tool_select, self.a_tool_text, self.a_tool_redact,
-            self.a_tool_image, self.a_tool_table, self.a_tool_link, self.a_tool_pen,
-            self.a_tool_highlight, self.a_tool_underline, self.a_tool_strikeout, self.a_tool_note,
-            self.a_find_redact, self.a_extract_imgs,
-        ]
-
-        self.page_actions = [
-            self.a_insert, self.a_blank, self.a_replace, self.a_extract, self.a_delete, self.a_dup,
-            self.a_pg_rot_l, self.a_pg_rot_r, self.a_move_up, self.a_move_down, self.a_split,
-            self.a_crop, self.a_expand_table, self.a_watermark, self.a_background, self.a_header,
-        ]
 
     def _build_toolbar(self):
         from .tools_panel import ToolsPanel
@@ -329,7 +363,7 @@ class MainWindow(QMainWindow):
         panel.quick_flow.addStretch(1)
         panel.add_group("Editar", [(self.a_tool_select, "Seleccionar"), (self.a_tool_text, "Editar texto"),
                                    (self.a_tool_image, "Insertar imagen"), (self.a_tool_redact, "Censurar"),
-                                   (self.a_tool_pan, "Mano"), (self.a_find_redact, "Buscar y censurar")])
+                                   (self.a_tool_pan, "Mano")])
         panel.add_group("Tablas", [(self.a_tool_table, "Seleccionar tabla"),
                                    (self.a_expand_table, "Ampliación avanzada…")])
         panel.add_group("Anotar", [(self.a_tool_highlight, "Resaltar"), (self.a_tool_underline, "Subrayar"),
@@ -339,17 +373,13 @@ class MainWindow(QMainWindow):
                                     (self.a_dup, "Duplicar"), (self.a_delete, "Eliminar páginas"),
                                     (self.a_pg_rot_l, "Rotar izquierda"), (self.a_pg_rot_r, "Rotar derecha"),
                                     (self.a_extract, "Extraer…"), (self.a_split, "Dividir…"),
-                                    (self.a_crop, "Recortar…"), (self.a_side, "Miniaturas y paneles")])
+                                    (self.a_crop, "Recortar…")])
         panel.add_group("Documento", [(self.a_compress, "Comprimir PDF"), (self.a_ocr, "Reconocer texto (OCR)"),
+                                      (self.a_find_redact, "Buscar y censurar"),
                                       (self.a_fill_forms, "Completar formulario"), (self.a_attachments, "Adjuntos"),
                                       (self.a_audit_redaction, "Auditar censura"), (self.a_compare, "Comparar PDFs"),
                                       (self.a_watermark, "Marca de agua"), (self.a_header, "Encabezado y numeración"),
                                       (self.a_export_images, "Exportar imágenes"), (self.a_print, "Imprimir")])
-        self.mode_combo = QComboBox()
-        self.mode_combo.addItem("Continuo", MODE_CONTINUOUS)
-        self.mode_combo.addItem("Una página", MODE_SINGLE)
-        self.mode_combo.addItem("Dos páginas", MODE_TWO)
-        self.mode_combo.activated.connect(lambda _i: self._view_do("set_mode", self.mode_combo.currentData()))
         central = QWidget()
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -484,11 +514,6 @@ class MainWindow(QMainWindow):
             m.addAction(self.a_background)
             m.addAction(self.a_header)
 
-    def _thumb_menu(self, tab: DocTab, pos):
-        menu = QMenu(self)
-        self._fill_pages_menu(menu, full=False)
-        menu.exec(tab.thumbs.viewport().mapToGlobal(pos))
-
     # ------------------------------------------------------------- documentos
     def current_tab(self) -> DocTab | None:
         w = self.tabs.currentWidget()
@@ -585,7 +610,7 @@ class MainWindow(QMainWindow):
         tab.view.tableEditRequested.connect(lambda request, t=tab: self._on_table_edit_requested(t, request))
         tab.view.tableContextShown.connect(lambda t=tab: self._show_tool_group("Tablas") if t is self.current_tab() else None)
         tab.view.linkActivated.connect(self._on_link_activated)
-        tab.view.textSelected.connect(lambda txt: self.status_msg.setText(f"Texto seleccionado ({len(txt)} caracteres). Presione Ctrl+C para copiar."))
+        tab.view.textSelected.connect(lambda txt: self.status_msg.setText(f"{len(txt)} caracteres seleccionados"))
         tab.view.set_tool(self._current_tool)
         tab.edited.connect(lambda t=tab: self._on_edited(t))
         tab.thumbs.addAction(self.a_delete)
@@ -743,21 +768,14 @@ class MainWindow(QMainWindow):
         if not out_path:
             return
 
+        QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             create_sanitized_copy(tab.doc, out_path, remove_xfa=remove_xfa)
-            QMessageBox.information(
-                self,
-                "Copia anónima guardada",
-                f"Se ha guardado exitosamente la copia sanitizada en:\n{out_path}\n\n"
-                "• Metadatos de autor, software, fechas y comentarios: Anonimizados.\n"
-                "• Identificadores XML / XMP de rastreo: Eliminados.\n"
-                "• Acciones y scripts del PDF principal: Removidos.\n"
-                "• Marcadores y archivos adjuntos: Conservados; los adjuntos no se inspeccionan recursivamente.\n"
-                "• Cifrado del documento: Conservado.",
-            )
-            self.status_msg.setText(f"Copia anónima guardada: {out_path}")
+            self.status_msg.setText(f"Copia anónima guardada en {out_path}")
         except Exception as exc:
             QMessageBox.critical(self, "Error al guardar", f"No se pudo guardar la copia anónima:\n{exc}")
+        finally:
+            QApplication.restoreOverrideCursor()
 
     def _on_link_activated(self, uri: str, text: str):
         from ..Seguridad.security import SafeLinkDialog
@@ -822,13 +840,14 @@ class MainWindow(QMainWindow):
             self.btn_fit_p.setEnabled(has)
         if has:
             tab.view.table_toolbar.undo_button.setEnabled(tab.can_undo)
-        for w in (self.page_spin, self.zoom_combo, self.mode_combo):
+        for w in (self.page_spin, self.zoom_combo):
             w.setEnabled(has)
-        self.tools_panel._resize_current()
+        self.tools_panel.set_document_open(has)
         if not has:
             self.page_total.setText(" / 0 ")
+            self.status_msg.setText("")
             self.status_pages.setText("")
-            self.setWindowTitle("Editor PDF Portable")
+            self._update_window_title(None)
             self.stack.setCurrentIndex(0)
             self.welcome.refresh_recents()
             return
@@ -851,11 +870,15 @@ class MainWindow(QMainWindow):
         self.zoom_combo.blockSignals(True)
         self.zoom_combo.setCurrentText(f"{round(v.zoom * 100)}%")
         self.zoom_combo.blockSignals(False)
-        self.mode_combo.blockSignals(True)
-        self.mode_combo.setCurrentIndex(self.mode_combo.findData(v.mode))
-        self.mode_combo.blockSignals(False)
-        self.status_pages.setText(f"Página {v.current_page + 1} de {v.page_count}   |   {round(v.zoom * 100)}%")
-        self.setWindowTitle(f"{tab.title} — Editor PDF Portable")
+        self.status_pages.setText("Modificado" if tab.modified else "")
+        self._update_window_title(tab)
+
+    def _update_window_title(self, tab: DocTab | None):
+        suffix = " [SESIÓN PRIVADA]" if is_private_mode() else ""
+        if tab is None:
+            self.setWindowTitle(f"Editor PDF Portable{suffix}")
+        else:
+            self.setWindowTitle(f"{tab.title} — Editor PDF Portable{suffix}")
 
     def _zoom_from_combo(self, *_):
         text = self.zoom_combo.currentText().replace("%", "").strip().replace(",", ".")
@@ -1203,7 +1226,7 @@ class MainWindow(QMainWindow):
             return
         fields = forms_mod.get_form_fields(tab.doc)
         if not fields:
-            QMessageBox.information(self, "Formularios", "Este documento no contiene campos interactivos de formulario (AcroForms).")
+            QMessageBox.information(self, "Formularios", "Este documento no tiene campos de formulario editables.")
             return
         dlg = FillFormsDialog(fields, parent=self)
         if dlg.exec() != QDialog.Accepted:
@@ -1238,13 +1261,12 @@ class MainWindow(QMainWindow):
             return
         fields = forms_mod.get_form_fields(tab.doc)
         if not fields:
-            QMessageBox.information(self, "Formularios", "Este documento no contiene campos de formulario para aplanar.")
+            QMessageBox.information(self, "Formularios", "Este documento no tiene campos de formulario para fijar.")
             return
         r = QMessageBox.question(
             self,
-            "Aplanar formulario",
-            "¿Deseas aplanar los campos de formulario?\n\n"
-            "Esta acción convertirá los campos en contenido estático fijo e impedirá su modificación posterior.",
+            "Fijar campos del formulario",
+            "¿Querés fijar los campos del formulario? Quedarán como texto definitivo y no se podrán volver a editar.",
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.Yes,
         )
@@ -1252,14 +1274,18 @@ class MainWindow(QMainWindow):
             self._edit(
                 tab,
                 lambda d: forms_mod.flatten_forms(d),
-                "Campos de formulario aplanados con éxito",
+                "Campos del formulario fijados",
             )
 
     def find_and_redact(self):
         tab = self.current_tab()
         if not tab:
             return
-        dlg = FindRedactDialog(parent=self)
+        dlg = FindRedactDialog(
+            parent=self,
+            total_pages=tab.doc.page_count,
+            selected_pages=tab.selected_pages(),
+        )
         if dlg.exec() != QDialog.Accepted:
             return
         phrase = dlg.phrase()
@@ -1304,7 +1330,11 @@ class MainWindow(QMainWindow):
             return
         from ..Seguridad.redaction_audit import audit_redacted_pdf, strip_sensitive_metadata
         password = getattr(tab.doc, "_editorpdf_password", None)
-        report = audit_redacted_pdf(serialize_pdf(tab.doc), password=password)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            report = audit_redacted_pdf(serialize_pdf(tab.doc), password=password)
+        finally:
+            QApplication.restoreOverrideCursor()
 
         def _strip_cb():
             self._edit(tab, lambda d: strip_sensitive_metadata(d), "Metadatos sensibles limpiados")
@@ -1328,19 +1358,18 @@ class MainWindow(QMainWindow):
         out_dir = QFileDialog.getExistingDirectory(self, "Carpeta donde guardar las imágenes", initial_dir)
         if not out_dir:
             return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             extracted = cops.extract_images(tab.doc, out_dir)
         except Exception as exc:  # noqa: BLE001
             QMessageBox.warning(self, "Error al extraer imágenes", str(exc))
             return
+        finally:
+            QApplication.restoreOverrideCursor()
         if not extracted:
-            QMessageBox.information(self, "Imágenes", "No se encontraron imágenes incrustadas en el documento.")
+            self.status_msg.setText("No se encontraron imágenes incrustadas en el documento.")
         else:
-            QMessageBox.information(
-                self,
-                "Extracción completada",
-                f"Se extrajeron {len(extracted)} imágenes en:\n{out_dir}",
-            )
+            self.status_msg.setText(f"Se extrajeron {len(extracted)} imágenes en {out_dir}")
 
     # ---------------------------------------------------------------- exportar páginas como imágenes
     def export_to_images(self):
@@ -1348,6 +1377,8 @@ class MainWindow(QMainWindow):
         if not tab:
             return
         dlg = ConvertImagesDialog(self)
+        if hasattr(dlg, "scope") and hasattr(dlg.scope, "set_counts"):
+            dlg.scope.set_counts(tab.doc.page_count, tab.selected_pages())
         if dlg.exec() != QDialog.Accepted:
             return
         pages = self._scoped_pages(tab, dlg)
@@ -1362,7 +1393,6 @@ class MainWindow(QMainWindow):
                 "Exportando páginas como imágenes…",
                 "images", tab.doc, out_dir, fmt=fmt, dpi=dpi, pages=pages,
             )
-            QMessageBox.information(self, "Exportación completada", f"Se exportaron {len(exported)} páginas en:\n{out_dir}")
             self.status_msg.setText(f"Exportadas {len(exported)} imágenes a {out_dir}")
         except Exception as exc:  # noqa: BLE001
             QMessageBox.critical(self, "Error al exportar imágenes", str(exc))
@@ -1375,6 +1405,8 @@ class MainWindow(QMainWindow):
         if not self._confirm_signed_doc_overwrite(tab):
             return
         dlg = OcrDialog(self)
+        if hasattr(dlg, "scope") and hasattr(dlg.scope, "set_counts"):
+            dlg.scope.set_counts(tab.doc.page_count, tab.selected_pages())
         if dlg.exec() != QDialog.Accepted:
             return
         pages = self._scoped_pages(tab, dlg)
@@ -1392,7 +1424,7 @@ class MainWindow(QMainWindow):
                 "Elementos interactivos en páginas OCR",
                 "Las páginas seleccionadas contienen " + " y ".join(details) +
                 " que se reemplazarán en la copia OCR si se reconoce texto en esas páginas.\n\n"
-                "¿Desea continuar de todos modos?",
+                "¿Querés continuar de todos modos?",
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No,
             )
@@ -1476,21 +1508,17 @@ class MainWindow(QMainWindow):
             orig_mb = round(orig_sz / 1024 / 1024, 2)
             final_mb = round(final_sz / 1024 / 1024, 2)
             msg = (
-                f"Compresión finalizada con éxito.\n\n"
-                f"• Tamaño original: {orig_mb} MB ({orig_sz:,} bytes)\n"
-                f"• Tamaño final: {final_mb} MB ({final_sz:,} bytes)\n"
-                f"• Reducción lograda: {saving}%\n\n"
-                f"¿Desea abrir el archivo comprimido en una nueva pestaña?"
+                f"Tamaño original: {orig_mb} MB ({orig_sz:,} bytes)\n"
+                f"Tamaño final: {final_mb} MB ({final_sz:,} bytes)\n"
+                f"Reducción: {saving}%\n\n"
+                f"¿Querés abrir la copia comprimida en otra pestaña?"
             )
-            ans = QMessageBox.question(self, "Compresión Completada", msg, QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+            ans = QMessageBox.question(self, "PDF comprimido", msg, QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
             self.status_msg.setText(f"Comprimido: {orig_mb} MB → {final_mb} MB (-{saving}%)")
             if ans == QMessageBox.Yes:
                 self.open_file(out_path)
         except Exception as exc:  # noqa: BLE001
             QMessageBox.critical(self, "Error al comprimir", str(exc))
-
-    def optimize_document(self):
-        self.compress_document()
 
     # ---------------------------------------------------------------- privacidad
     def toggle_private_mode(self):
@@ -1500,12 +1528,11 @@ class MainWindow(QMainWindow):
         if new_state:
             QMessageBox.information(
                 self,
-                "Modo Privado Activado",
-                "Se activó la Sesión Privada:\n\n"
-                "• Los documentos que abra no se guardarán en el historial ni en el Registro.\n"
+                "Modo privado activado",
+                "• Los documentos que abras no se guardarán en el historial ni en el registro.\n"
                 "• El historial de edición permanece en RAM.\n"
-                "• Word, Office, adjuntos y escáner pueden necesitar temporales en disco; se aíslan y se intenta limpiarlos al finalizar.\n"
-                "No se garantiza ausencia total de rastros en el sistema o ante un cierre anómalo.",
+                "• Al abrir adjuntos con programas externos o imprimir pueden crearse temporales del sistema; el editor intenta limpiarlos al cerrar.\n"
+                "No se garantiza ausencia total de rastros ante un cierre inesperado.",
             )
         else:
             self.status_msg.setText("Modo privado desactivado")
@@ -1513,19 +1540,14 @@ class MainWindow(QMainWindow):
     def _sync_private_mode_ui(self):
         priv = is_private_mode()
         self.a_private_mode.setChecked(priv)
-        if priv:
-            self.setWindowTitle("Editor PDF Portable [SESIÓN PRIVADA]")
-            self.a_private_mode.setText("Sesión privada (activa)")
-        else:
-            self.setWindowTitle("Editor PDF Portable")
-            self.a_private_mode.setText("Sesión privada")
+        self._update_window_title(self.current_tab())
+        self.a_private_mode.setText("Sesión privada (activa)" if priv else "Sesión privada")
 
     def clear_all_traces_now(self):
         ans = QMessageBox.question(
             self,
-            "Limpieza de Privacidad y Temporales",
-            "¿Desea destruir de inmediato todos los archivos temporales en disco "
-            "y limpiar por completo la lista de documentos recientes?",
+            "Limpiar historial y temporales",
+            "¿Querés borrar ahora el historial de recientes y los archivos temporales?",
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -1537,13 +1559,7 @@ class MainWindow(QMainWindow):
                 if hasattr(tab, "get_active_temp_paths"):
                     active_paths.update(tab.get_active_temp_paths())
             cleaned = TempManager.cleanup_all(exclude=active_paths)
-            QMessageBox.information(
-                self,
-                "Limpieza Completada",
-                f"Se han eliminado y sobreescrito de forma segura {cleaned} archivos/directorios temporales.\n"
-                "El historial de documentos recientes se ha vaciado.",
-            )
-            self.status_msg.setText("Historial y temporales eliminados con éxito")
+            self.status_msg.setText(f"Historial vaciado y {cleaned} temporales eliminados.")
 
     # ------------------------------------------------------------- combinar PDF
     def combine_dialog(self, files: list[str] | None = None):
@@ -1714,7 +1730,6 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "No se pudo dividir", str(exc))
             return
         self.status_msg.setText(f"Documento dividido en {len(files)} archivos en {out_dir}")
-        QMessageBox.information(self, "Dividir documento", f"Se crearon {len(files)} archivos en:\n{out_dir}")
 
     def _scoped_pages(self, tab: DocTab, dlg) -> list[int] | None:
         try:
@@ -1727,7 +1742,11 @@ class MainWindow(QMainWindow):
         tab = self.current_tab()
         if not tab:
             return
-        dlg = CropDialog(self)
+        dlg = CropDialog(
+            self,
+            total_pages=tab.doc.page_count,
+            selected_pages=tab.selected_pages(),
+        )
         if dlg.exec() != QDialog.Accepted:
             return
         pages = self._scoped_pages(tab, dlg)
@@ -1780,7 +1799,11 @@ class MainWindow(QMainWindow):
         tab = self.current_tab()
         if not tab:
             return
-        dlg = WatermarkDialog(self)
+        dlg = WatermarkDialog(
+            self,
+            total_pages=tab.doc.page_count,
+            selected_pages=tab.selected_pages(),
+        )
         if dlg.exec() != QDialog.Accepted:
             return
         pages = self._scoped_pages(tab, dlg)
@@ -1809,7 +1832,11 @@ class MainWindow(QMainWindow):
         tab = self.current_tab()
         if not tab:
             return
-        dlg = HeaderFooterDialog(self)
+        dlg = HeaderFooterDialog(
+            self,
+            total_pages=tab.doc.page_count,
+            selected_pages=tab.selected_pages(),
+        )
         if dlg.exec() != QDialog.Accepted:
             return
         pages = self._scoped_pages(tab, dlg)

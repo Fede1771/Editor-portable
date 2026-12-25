@@ -22,8 +22,16 @@ class _Worker(QThread):
 
 
 def _dialog(parent, text):
+    title = "Procesando PDF"
+    low = text.lower()
+    if "ocr" in low:
+        title = "Reconociendo texto (OCR)"
+    elif "comprim" in low:
+        title = "Comprimiendo PDF"
+    elif "imág" in low or "imag" in low:
+        title = "Exportando imágenes"
     dlg = QProgressDialog(text, None, 0, 0, parent)
-    dlg.setWindowTitle("Un momento…")
+    dlg.setWindowTitle(title)
     dlg.setWindowModality(Qt.ApplicationModal)
     dlg.setCancelButton(None)
     dlg.setMinimumDuration(0)

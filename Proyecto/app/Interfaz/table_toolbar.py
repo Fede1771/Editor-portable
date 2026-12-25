@@ -1,10 +1,12 @@
 """Barra contextual de tablas, con medidas legibles y acciones por celda."""
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu,
     QPushButton, QToolButton, QWidget,
 )
+
+from .icons import lucide_icon
 
 
 class TableToolbar(QFrame):
@@ -17,34 +19,29 @@ class TableToolbar(QFrame):
         self.setObjectName("TableToolbar")
         self.setAccessibleName("Edición de tabla")
         self.setAutoFillBackground(True)
-        self.setStyleSheet("""
-            QFrame#TableToolbar { background: palette(window); border: 1px solid palette(mid); border-radius: 7px; }
-            QToolButton, QPushButton { padding: 6px 9px; border: 1px solid transparent; border-radius: 4px; }
-            QToolButton:hover, QPushButton:hover { background: palette(midlight); }
-            QToolButton:focus, QPushButton:focus { border: 1px solid palette(highlight); }
-            QToolButton::menu-button { background: transparent; border: none; width: 14px; }
-            QDoubleSpinBox { padding: 4px; min-height: 22px; border: 1px solid palette(mid); border-radius: 4px; }
-            QDoubleSpinBox:focus { border: 1px solid palette(highlight); }
-        """)
         self.layout_grid = QGridLayout(self)
         self.layout_grid.setContentsMargins(10, 7, 10, 8)
         self.layout_grid.setHorizontalSpacing(8)
         self.layout_grid.setVerticalSpacing(6)
-        header = QWidget(self)
-        header_layout = QHBoxLayout(header)
+        self.header = QWidget(self)
+        header_layout = QHBoxLayout(self.header)
         header_layout.setContentsMargins(0, 0, 0, 0)
         self.label = QLabel("Seleccioná una celda")
         self.label.setWordWrap(True)
         header_layout.addWidget(self.label, 1)
         close = QToolButton()
-        close.setText("×")
+        close_ic = lucide_icon("x", 16)
+        if not close_ic.isNull():
+            close.setIcon(close_ic)
+        else:
+            close.setText("×")
         close.setAccessibleName("Cerrar barra de tabla")
         close.setToolTip("Cerrar barra de tabla (Esc)")
         close.clicked.connect(self.closed)
         header_layout.addWidget(close)
-        self.layout_grid.addWidget(header, 0, 0, 1, 5)
+        self.layout_grid.addWidget(self.header, 0, 0, 1, 5)
         self.row_button = self._insert_button("Insertar fila debajo", "row_below", "Insertar fila arriba", "row_above")
-        self.column_button = self._insert_button("Insertar columna", "column_after", "Insertar a la izquierda", "column_before")
+        self.column_button = self._insert_button("Insertar columna a la derecha", "column_after", "Insertar a la izquierda", "column_before")
         self.delete_button = QToolButton(self)
         self.delete_button.setText("Eliminar")
         self.delete_button.setAccessibleName("Eliminar fila o columna")
@@ -97,6 +94,8 @@ class TableToolbar(QFrame):
         compact = available < 790
         if compact != self._compact:
             self._compact = compact
+            self.layout_grid.removeWidget(self.header)
+            self.layout_grid.addWidget(self.header, 0, 0, 1, 3 if compact else 5)
             for widget in (self.row_button, self.column_button, self.delete_button, self.measure, self.undo_button):
                 self.layout_grid.removeWidget(widget)
             self.layout_grid.addWidget(self.row_button, 1, 0)

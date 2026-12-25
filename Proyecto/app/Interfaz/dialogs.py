@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import os
-import sys
 
-from PySide6.QtCore import QPointF, QSize, QStandardPaths, Qt
-from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPen
+from PySide6.QtCore import QSize, QStandardPaths, Qt
+from PySide6.QtGui import QColor, QGuiApplication
 from PySide6.QtWidgets import (
-    QAbstractItemView, QButtonGroup, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
+    QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
     QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QRadioButton, QScrollArea, QSlider, QSpinBox,
     QTextEdit, QVBoxLayout, QWidget,
@@ -20,7 +19,7 @@ from .visual_style import muted_text
 class PageScopeBox(QGroupBox):
     """Selector 'Aplicar a': páginas seleccionadas, todas o un rango."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, total_pages: int | None = None, selected_pages: list[int] | None = None):
         super().__init__("Aplicar a", parent)
         self.r_sel = QRadioButton("Páginas seleccionadas")
         self.r_all = QRadioButton("Todas las páginas")
@@ -30,6 +29,7 @@ class PageScopeBox(QGroupBox):
         self.range_edit.setPlaceholderText("ej: 1-3, 5, 8-")
         self.range_edit.setEnabled(False)
         self.r_range.toggled.connect(self.range_edit.setEnabled)
+        self.set_counts(total_pages, selected_pages)
         lay = QVBoxLayout(self)
         lay.addWidget(self.r_sel)
         lay.addWidget(self.r_all)
@@ -37,6 +37,17 @@ class PageScopeBox(QGroupBox):
         row.addWidget(self.r_range)
         row.addWidget(self.range_edit)
         lay.addLayout(row)
+
+    def set_counts(self, total_pages: int | None = None, selected_pages: list[int] | None = None):
+        if selected_pages:
+            uniq = sorted(set(selected_pages))
+            if len(uniq) == 1:
+                self.r_sel.setText(f"Páginas seleccionadas (pág. {uniq[0] + 1})")
+            else:
+                self.r_sel.setText(f"Páginas seleccionadas ({len(uniq)})")
+        else:
+            self.r_sel.setText("Páginas seleccionadas")
+        self.r_all.setText(f"Todas las páginas ({total_pages})" if total_pages else "Todas las páginas")
 
     def pages(self, total: int, selected: list[int]) -> list[int]:
         if self.r_all.isChecked():
@@ -47,14 +58,24 @@ class PageScopeBox(QGroupBox):
 
 
 class _BaseDialog(QDialog):
-    def __init__(self, title: str, parent=None):
+    def __init__(self, title: str, parent=None, accept_label: str = "Aplicar",
+                 destructive: bool = False, doc_context: str = ""):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setMinimumWidth(380)
         self.outer = QVBoxLayout(self)
+        if doc_context:
+            ctx_lbl = QLabel(doc_context)
+            ctx_lbl.setStyleSheet(f"color: {muted_text(self)};")
+            ctx_lbl.setWordWrap(True)
+            self.outer.addWidget(ctx_lbl)
         self.form = QFormLayout()
         self.outer.addLayout(self.form)
-        self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttons = QDialogButtonBox()
+        self.btn_accept = self.buttons.addButton(accept_label, QDialogButtonBox.AcceptRole)
+        self.btn_cancel = self.buttons.addButton("Cancelar", QDialogButtonBox.RejectRole)
+        if destructive:
+            self.btn_accept.setProperty("destructive", True)
         self.buttons.accepted.connect(self._try_accept)
         self.buttons.rejected.connect(self.reject)
 
@@ -82,7 +103,12 @@ class _ColorButton(QPushButton):
         self.clicked.connect(self._pick)
 
     def _refresh(self):
-        self.setStyleSheet(f"background-color: {self.color.name()}; min-height: 22px;")
+        lum = 0.299 * self.color.red() + 0.587 * self.color.green() + 0.114 * self.color.blue()
+        fg = "#FFFFFF" if lum < 128 else "#111111"
+        self.setStyleSheet(
+            f"background-color: {self.color.name()}; color: {fg}; "
+            f"border: 1px solid palette(mid); border-radius: 4px; padding: 3px 8px; min-height: 22px;"
+        )
         self.setText(self.color.name().upper())
 
     def _pick(self):
@@ -96,8 +122,8 @@ class _ColorButton(QPushButton):
 
 
 class CropDialog(_BaseDialog):
-    def __init__(self, parent=None):
-        super().__init__("Recortar páginas", parent)
+    def __init__(self, parent=None, total_pages: int | None = None, selected_pages: list[int] | None = None):
+        super().__init__("Recortar páginas", parent, accept_label="Recortar")
         self.spins = {}
         for key, label in (("left", "Izquierda"), ("top", "Arriba"),
                            ("right", "Derecha"), ("bottom", "Abajo")):
@@ -107,7 +133,7 @@ class CropDialog(_BaseDialog):
             s.setSuffix(" mm")
             self.spins[key] = s
             self.form.addRow(f"Margen {label.lower()}:", s)
-        self.scope = PageScopeBox()
+        self.scope = PageScopeBox(total_pages=total_pages, selected_pages=selected_pages)
         self.outer.addWidget(self.scope)
         self.finish()
 
@@ -121,8 +147,8 @@ class CropDialog(_BaseDialog):
 
 
 class WatermarkDialog(_BaseDialog):
-    def __init__(self, parent=None):
-        super().__init__("Marca de agua", parent)
+    def __init__(self, parent=None, total_pages: int | None = None, selected_pages: list[int] | None = None):
+        super().__init__("Marca de agua", parent, accept_label="Aplicar marca de agua")
         self.text = QLineEdit("CONFIDENCIAL")
         self.size = QSpinBox()
         self.size.setRange(8, 400)
@@ -147,7 +173,7 @@ class WatermarkDialog(_BaseDialog):
         self.form.addRow("Opacidad:", op_row)
         self.form.addRow("Color:", self.color)
         self.form.addRow("", self.behind)
-        self.scope = PageScopeBox()
+        self.scope = PageScopeBox(total_pages=total_pages, selected_pages=selected_pages)
         self.outer.addWidget(self.scope)
         self.finish()
 
@@ -158,8 +184,8 @@ class WatermarkDialog(_BaseDialog):
 
 
 class HeaderFooterDialog(_BaseDialog):
-    def __init__(self, parent=None):
-        super().__init__("Encabezado, pie y numeración", parent)
+    def __init__(self, parent=None, total_pages: int | None = None, selected_pages: list[int] | None = None):
+        super().__init__("Encabezado, pie y numeración", parent, accept_label="Aplicar")
         self.text = QLineEdit("Página {n} de {total}")
         self.position = QComboBox()
         self.position.addItems(list(ops.POSITIONS))
@@ -184,7 +210,7 @@ class HeaderFooterDialog(_BaseDialog):
         self.form.addRow("Número inicial:", self.start)
         self.form.addRow("Dígitos Bates:", self.digits)
         self.form.addRow("Color:", self.color)
-        self.scope = PageScopeBox()
+        self.scope = PageScopeBox(total_pages=total_pages, selected_pages=selected_pages)
         self.scope.r_all.setChecked(True)
         self.outer.addWidget(self.scope)
         self.finish()
@@ -199,7 +225,7 @@ class SplitDialog(_BaseDialog):
     MODES = ["Cada N páginas", "Por rangos", "Por marcadores de primer nivel"]
 
     def __init__(self, total: int, has_bookmarks: bool, parent=None):
-        super().__init__("Dividir documento", parent)
+        super().__init__("Dividir documento", parent, accept_label="Dividir")
         self.total = total
         self.mode = QComboBox()
         self.mode.addItems(self.MODES)
@@ -249,7 +275,7 @@ class CombineDialog(_BaseDialog):
     """Lista ordenable de archivos para combinar en un PDF."""
 
     def __init__(self, files: list[str] | None = None, parent=None):
-        super().__init__("Combinar archivos en un único PDF", parent)
+        super().__init__("Combinar archivos en un único PDF", parent, accept_label="Combinar")
         self.setMinimumSize(560, 460)
         from PySide6.QtWidgets import QAbstractItemView, QListWidget, QListWidgetItem
         self._Item = QListWidgetItem
@@ -344,7 +370,7 @@ class TextEditDialog(_BaseDialog):
         parent=None,
     ):
         title = "Editar texto existente" if is_editing else "Insertar texto en el PDF"
-        super().__init__(title, parent)
+        super().__init__(title, parent, accept_label="Guardar texto" if is_editing else "Insertar texto")
         self.setMinimumWidth(500)
         self.is_editing = is_editing
         from PySide6.QtWidgets import QLabel, QTextEdit, QDoubleSpinBox
@@ -457,18 +483,16 @@ class TextEditDialog(_BaseDialog):
         return True
 
 
-AddTextDialog = TextEditDialog
-
-
 class FindRedactDialog(_BaseDialog):
     """Buscar una palabra o frase y censurarla permanentemente."""
 
-    def __init__(self, default_phrase: str = "", parent=None):
-        super().__init__("Buscar y censurar (Redacción permanente)", parent)
+    def __init__(self, default_phrase: str = "", parent=None,
+                 total_pages: int | None = None, selected_pages: list[int] | None = None):
+        super().__init__("Buscar y censurar texto", parent, accept_label="Censurar", destructive=True)
         self.phrase_edit = QLineEdit(default_phrase)
         self.phrase_edit.setPlaceholderText("ej: Confidencial, DNI, etc.")
         self.color_btn = _ColorButton(QColor(0, 0, 0))
-        self.scope = PageScopeBox()
+        self.scope = PageScopeBox(total_pages=total_pages, selected_pages=selected_pages)
         self.scope.r_all.setChecked(True)
 
         self.form.addRow("Palabra / frase a censurar:", self.phrase_edit)
@@ -484,7 +508,7 @@ class FindRedactDialog(_BaseDialog):
 
     def _validate(self) -> bool:
         if not self.phrase():
-            raise ValueError("Debes ingresar la palabra o frase a buscar.")
+            raise ValueError("Ingresá la palabra o frase a censurar.")
         return True
 
 
@@ -492,7 +516,7 @@ class AddLinkDialog(_BaseDialog):
     """Diálogo para agregar un enlace hipervínculo o salto de página."""
 
     def __init__(self, total_pages: int = 1, parent=None):
-        super().__init__("Insertar enlace / vínculo", parent)
+        super().__init__("Insertar enlace", parent, accept_label="Insertar enlace")
         self.r_url = QRadioButton("Enlace a página web (URL)")
         self.r_page = QRadioButton("Saltar a página del documento")
         self.r_url.setChecked(True)
@@ -531,8 +555,8 @@ class AddLinkDialog(_BaseDialog):
 class OcrDialog(_BaseDialog):
     """Diálogo para configurar el reconocimiento de texto (OCR)."""
 
-    def __init__(self, parent=None):
-        super().__init__("Reconocimiento de texto (OCR)", parent)
+    def __init__(self, parent=None, total_pages: int | None = None, selected_pages: list[int] | None = None):
+        super().__init__("Reconocimiento de texto (OCR)", parent, accept_label="Ejecutar OCR")
         from ..OCR import ocr
         self.lang_combo = QComboBox()
         langs = ocr.get_available_languages()
@@ -558,7 +582,7 @@ class OcrDialog(_BaseDialog):
         self.outer.addWidget(self.chk_preprocess)
         self.outer.addWidget(self.chk_verify)
 
-        self.scope = PageScopeBox()
+        self.scope = PageScopeBox(total_pages=total_pages, selected_pages=selected_pages)
         self.scope.r_all.setChecked(True)
         self.outer.addWidget(self.scope)
         self.finish()
@@ -579,8 +603,8 @@ class OcrDialog(_BaseDialog):
 class ConvertImagesDialog(_BaseDialog):
     """Diálogo para exportar páginas a imágenes PNG o JPG."""
 
-    def __init__(self, parent=None):
-        super().__init__("Exportar páginas a imágenes", parent)
+    def __init__(self, parent=None, total_pages: int | None = None, selected_pages: list[int] | None = None):
+        super().__init__("Exportar páginas a imágenes", parent, accept_label="Exportar imágenes")
         self.fmt_combo = QComboBox()
         self.fmt_combo.addItem("PNG (Sin pérdida / Máxima nitidez)", "png")
         self.fmt_combo.addItem("JPEG (Comprimido / Menor peso)", "jpg")
@@ -602,7 +626,7 @@ class ConvertImagesDialog(_BaseDialog):
         self.form.addRow("Resolución:", self.dpi_combo)
         self.form.addRow("Carpeta de destino:", row)
 
-        self.scope = PageScopeBox()
+        self.scope = PageScopeBox(total_pages=total_pages, selected_pages=selected_pages)
         self.scope.r_all.setChecked(True)
         self.outer.addWidget(self.scope)
         self.finish()
@@ -623,63 +647,68 @@ class ConvertImagesDialog(_BaseDialog):
 
     def _validate(self) -> bool:
         if not self.folder():
-            raise ValueError("Debes elegir una carpeta de destino.")
+            raise ValueError("Elegí una carpeta de destino.")
         return True
 
 
 class CompressPdfDialog(_BaseDialog):
-    """Diálogo limpio y moderno de compresión con perfiles específicos para aseguradoras."""
+    """Diálogo de compresión con perfiles claros y tamaño actual."""
 
     def __init__(self, current_doc_title: str = "", current_size_bytes: int = 0, parent=None):
-        super().__init__("Comprimir y reducir tamaño de PDF", parent)
-        self.setMinimumWidth(520)
+        super().__init__(
+            "Comprimir PDF",
+            parent,
+            accept_label="Comprimir",
+            doc_context=f"Documento: {current_doc_title}" if current_doc_title else "",
+        )
+        self.setMinimumWidth(500)
 
-        # Indicador de tamaño actual adaptativo
         if current_size_bytes > 0:
             if current_size_bytes >= 1024 * 1024:
                 size_str = f"{current_size_bytes / (1024 * 1024):.2f} MB"
             else:
                 size_str = f"{current_size_bytes / 1024:.1f} KB"
-            lbl_size = QLabel(f"Tamaño actual del documento: <b>{size_str}</b>")
+            lbl_size = QLabel(f"Tamaño actual: <b>{size_str}</b>")
             self.form.addRow(lbl_size)
 
-        # Grupo de perfiles específicos de pólizas y siniestros
         grp_profiles = QGroupBox("Perfiles de compresión")
         grp_lay = QVBoxLayout(grp_profiles)
-        grp_lay.setSpacing(8)
+        grp_lay.setSpacing(6)
 
         self.btn_group = QButtonGroup(self)
 
-        self.rb_standard = QRadioButton("Archivo Digital Corporativo (Recomendado)")
-        self.rb_standard.setStyleSheet("font-weight: bold;")
-        self.lbl_standard_desc = QLabel("   Equilibrio óptimo para repositorios y gestión de siniestros (180 DPI, calidad 80%).")
-        self.lbl_standard_desc.setStyleSheet(f"font-size: 8.5pt; color: {muted_text(self)};")
+        def _add_profile(title: str, desc: str | None, pid: int) -> QRadioButton:
+            rb = QRadioButton(title)
+            f = rb.font()
+            f.setBold(True)
+            rb.setFont(f)
+            self.btn_group.addButton(rb, pid)
+            grp_lay.addWidget(rb)
+            if desc:
+                lbl = QLabel(desc)
+                lbl.setWordWrap(True)
+                lbl.setContentsMargins(22, 0, 0, 4)
+                lbl.setStyleSheet(f"color: {muted_text(self)};")
+                lbl.mousePressEvent = lambda _e, target=rb: target.setChecked(True)
+                grp_lay.addWidget(lbl)
+            return rb
 
-        self.rb_email = QRadioButton("Envío por Correo / Póliza Ligera (< 5 MB)")
-        self.rb_email.setStyleSheet("font-weight: bold;")
-        self.lbl_email_desc = QLabel("   Compresión alta para enviar pólizas o certificados por email sin rebotar (130 DPI, calidad 65%).")
-        self.lbl_email_desc.setStyleSheet(f"font-size: 8.5pt; color: {muted_text(self)};")
-
-        self.rb_high = QRadioButton("Legajo Pericial / Siniestros (Máxima Nitidez)")
-        self.rb_high.setStyleSheet("font-weight: bold;")
-        self.lbl_high_desc = QLabel("   Preserva al máximo detalles de fotos de daños periciales y firmas (300 DPI, calidad 92%).")
-        self.lbl_high_desc.setStyleSheet(f"font-size: 8.5pt; color: {muted_text(self)};")
-
-        self.rb_custom = QRadioButton("Personalizado")
-        self.rb_custom.setStyleSheet("font-weight: bold;")
-
-        self.btn_group.addButton(self.rb_standard, 1)
-        self.btn_group.addButton(self.rb_email, 2)
-        self.btn_group.addButton(self.rb_high, 3)
-        self.btn_group.addButton(self.rb_custom, 4)
-
-        grp_lay.addWidget(self.rb_standard)
-        grp_lay.addWidget(self.lbl_standard_desc)
-        grp_lay.addWidget(self.rb_email)
-        grp_lay.addWidget(self.lbl_email_desc)
-        grp_lay.addWidget(self.rb_high)
-        grp_lay.addWidget(self.lbl_high_desc)
-        grp_lay.addWidget(self.rb_custom)
+        self.rb_standard = _add_profile(
+            "Equilibrado (Recomendado)",
+            "Buen balance entre peso y nitidez (180 DPI, calidad 80%).",
+            1,
+        )
+        self.rb_email = _add_profile(
+            "Ligero para correo (< 5 MB)",
+            "Compresión alta para enviar por email sin rebotar (130 DPI, calidad 65%).",
+            2,
+        )
+        self.rb_high = _add_profile(
+            "Alta nitidez / impresión",
+            "Conserva el detalle de fotos, firmas y gráficos (300 DPI, calidad 92%).",
+            3,
+        )
+        self.rb_custom = _add_profile("Personalizado", None, 4)
 
         self.rb_standard.setChecked(True)
         self.form.addRow(grp_profiles)
@@ -700,12 +729,12 @@ class CompressPdfDialog(_BaseDialog):
         custom_lay.addRow("Calidad JPEG:", row_q)
 
         self.custom_dpi = QComboBox()
-        self.custom_dpi.addItem("96 DPI (Web ultra ligero)", 96)
-        self.custom_dpi.addItem("130 DPI (Email / Pólizas)", 130)
+        self.custom_dpi.addItem("96 DPI (Web ligero)", 96)
+        self.custom_dpi.addItem("130 DPI (Correo)", 130)
         self.custom_dpi.addItem("150 DPI (Estándar oficina)", 150)
-        self.custom_dpi.addItem("180 DPI (Archivo equilibrado)", 180)
+        self.custom_dpi.addItem("180 DPI (Equilibrado)", 180)
         self.custom_dpi.addItem("200 DPI (Alta resolución)", 200)
-        self.custom_dpi.addItem("300 DPI (Calidad pericial / Impresión)", 300)
+        self.custom_dpi.addItem("300 DPI (Impresión / detalle)", 300)
         self.custom_dpi.setCurrentIndex(3)
         custom_lay.addRow("Resolución máx. imágenes:", self.custom_dpi)
 
@@ -770,17 +799,14 @@ class CompressPdfDialog(_BaseDialog):
         return self.chk_sanitize.isChecked()
 
 
-OptimizeDialog = CompressPdfDialog
-
-
 class AddNoteDialog(_BaseDialog):
     """Diálogo para ingresar una nota o comentario adhesivo."""
 
     def __init__(self, author="Usuario", parent=None):
-        super().__init__("Agregar nota / comentario", parent)
+        super().__init__("Agregar nota", parent, accept_label="Agregar nota")
         self.author_edit = QLineEdit(author)
         self.text_edit = QTextEdit()
-        self.text_edit.setPlaceholderText("Escribe tu comentario o nota aquí...")
+        self.text_edit.setPlaceholderText("Escribí tu comentario…")
         self.text_edit.setFixedHeight(120)
 
         self.form.addRow("Autor / Nombre:", self.author_edit)
@@ -803,7 +829,7 @@ class FillFormsDialog(_BaseDialog):
     """Diálogo interactivo para inspeccionar y rellenar campos de formulario (AcroForms) (H21, H22, H50, O03)."""
 
     def __init__(self, fields: list[dict], parent=None):
-        super().__init__("Completar campos de formulario", parent)
+        super().__init__("Completar campos de formulario", parent, accept_label="Guardar campos")
         self.setMinimumWidth(520)
         self.widgets_map: dict[str, tuple[str, QWidget]] = {}
         self.widgets_group: dict[str, list[tuple[str, QWidget]]] = {}
@@ -977,7 +1003,7 @@ class ExpandTableDialog(_BaseDialog):
     """Diálogo para ampliar filas de tablas o grillas con desplazamiento hacia abajo."""
 
     def __init__(self, page: fitz.Page, page_num: int, default_y: float | None = None, parent=None):
-        super().__init__("Ampliar fila / grilla de tabla", parent)
+        super().__init__("Ampliar fila de tabla", parent, accept_label="Ampliar fila")
         self.setMinimumWidth(480)
         self.page_num = page_num
         self.page_h = page.rect.height
@@ -986,26 +1012,23 @@ class ExpandTableDialog(_BaseDialog):
         # Detectar tablas automáticamente con PyMuPDF
         self.tables_data = ops.detect_tables_on_page(page)
 
-        # Encabezado explicativo
-        info_lbl = QLabel(
-            "Amplía el alto de una fila o grilla insertando espacio vertical y desplazando todo "
-            "el contenido inferior hacia abajo para no tapar texto ni gráficos."
-        )
+        # Encabezado explicativo conciso
+        info_lbl = QLabel("Agregá altura a una fila desplazando hacia abajo el resto de la página.")
         info_lbl.setWordWrap(True)
-        info_lbl.setStyleSheet("margin-bottom: 6px;")
+        info_lbl.setStyleSheet(f"color: {muted_text(self)}; margin-bottom: 4px;")
         self.outer.insertWidget(0, info_lbl)
 
         # Selección de modo
         self.btn_group = QButtonGroup(self)
         self.r_auto = QRadioButton("Seleccionar una tabla detectada")
-        self.r_manual = QRadioButton("Corte manual en coordenada vertical Y")
+        self.r_manual = QRadioButton("Corte manual por posición vertical")
         self.btn_group.addButton(self.r_auto)
         self.btn_group.addButton(self.r_manual)
 
         self.combo_table = QComboBox()
         self.combo_row = QComboBox()
         self.lbl_row_info = QLabel()
-        self.lbl_row_info.setStyleSheet("font-size: 8.5pt;")
+        self.lbl_row_info.setStyleSheet(f"color: {muted_text(self)};")
 
         self.spin_y = QDoubleSpinBox()
         self.spin_y.setRange(1.0, max(1.0, self.page_h - 1.0))
@@ -1018,7 +1041,7 @@ class ExpandTableDialog(_BaseDialog):
             self.r_auto.setChecked(True)
             for t in self.tables_data:
                 self.combo_table.addItem(
-                    f"Tabla {t['index'] + 1} ({t['col_count']} columnas × {t['row_count']} filas — Y: {t['bbox'][1]:.0f} a {t['bbox'][3]:.0f} pt)",
+                    f"Tabla {t['index'] + 1} ({t['col_count']} columnas × {t['row_count']} filas)",
                     t,
                 )
             self.combo_table.currentIndexChanged.connect(self._on_table_changed)
@@ -1026,7 +1049,7 @@ class ExpandTableDialog(_BaseDialog):
             self._on_table_changed(0)
         else:
             self.r_auto.setEnabled(False)
-            self.r_auto.setText("Detección inteligente (No se detectaron tablas automáticas)")
+            self.r_auto.setText("Tabla detectada (ninguna en esta página)")
             self.r_manual.setChecked(True)
             self.combo_table.setEnabled(False)
             self.combo_row.setEnabled(False)
@@ -1039,12 +1062,12 @@ class ExpandTableDialog(_BaseDialog):
         self.r_auto.toggled.connect(self._on_mode_toggled)
 
         self.form.addRow(self.r_auto)
-        self.form.addRow("  Tabla:", self.combo_table)
-        self.form.addRow("  Fila a ampliar:", self.combo_row)
+        self.form.addRow("Tabla:", self.combo_table)
+        self.form.addRow("Fila a ampliar:", self.combo_row)
         self.form.addRow("", self.lbl_row_info)
 
         self.form.addRow(self.r_manual)
-        self.form.addRow("  Posición Y de corte:", self.spin_y)
+        self.form.addRow("Posición Y de corte:", self.spin_y)
 
         # Altura adicional
         self.spin_delta = QDoubleSpinBox()
@@ -1056,9 +1079,9 @@ class ExpandTableDialog(_BaseDialog):
         self.form.addRow("Espacio a añadir (altura):", self.spin_delta)
 
         # Opciones
-        self.chk_borders = QCheckBox("Extender líneas verticales y bordes de la tabla en el espacio nuevo")
+        self.chk_borders = QCheckBox("Extender bordes verticales en el espacio nuevo")
         self.chk_borders.setChecked(True)
-        self.chk_expand_page = QCheckBox("Ampliar alto total de la página (evita perder margen o pie de página)")
+        self.chk_expand_page = QCheckBox("Ampliar alto total de la página")
         self.chk_expand_page.setChecked(True)
 
         self.outer.addWidget(self.chk_borders)
@@ -1073,7 +1096,7 @@ class ExpandTableDialog(_BaseDialog):
             t = self.tables_data[index]
             for r in t["rows"]:
                 self.combo_row.addItem(
-                    f"Fila {r['row_index'] + 1} (Y={r['y_split']:.1f} pt): {r['preview']}",
+                    f"Fila {r['row_index'] + 1}: {r['preview']}",
                     r,
                 )
             if t["rows"]:
@@ -1086,9 +1109,8 @@ class ExpandTableDialog(_BaseDialog):
             if 0 <= index < len(t["rows"]):
                 r = t["rows"][index]
                 self.spin_y.setValue(r["y_split"])
-                self.lbl_row_info.setText(
-                    f"Borde inferior de fila: {r['y_split']:.1f} pt | Ancho de tabla: {t['bbox'][0]:.1f} a {t['bbox'][2]:.1f} pt"
-                )
+                y_mm = r["y_split"] * 25.4 / 72.0
+                self.lbl_row_info.setText(f"Corte a {y_mm:.1f} mm desde el borde superior")
 
     def _on_mode_toggled(self, auto_checked: bool):
         has_tables = bool(self.tables_data)
@@ -1218,7 +1240,8 @@ class RedactionAuditDialog(QDialog):
         self.btn_strip.clicked.connect(self._strip_clicked)
         row.addWidget(self.btn_strip)
         row.addStretch(1)
-        btns = QDialogButtonBox(QDialogButtonBox.Close)
+        btns = QDialogButtonBox()
+        btns.addButton("Cerrar", QDialogButtonBox.RejectRole)
         btns.rejected.connect(self.reject)
         btns.accepted.connect(self.accept)
         row.addWidget(btns)
@@ -1313,7 +1336,8 @@ class ComparePdfDialog(QDialog):
         self.output.setReadOnly(True)
         lay.addWidget(self.output, 1)
 
-        btns = QDialogButtonBox(QDialogButtonBox.Close)
+        btns = QDialogButtonBox()
+        btns.addButton("Cerrar", QDialogButtonBox.RejectRole)
         btns.rejected.connect(self.reject)
         btns.accepted.connect(self.accept)
         lay.addWidget(btns)
@@ -1332,19 +1356,24 @@ class ComparePdfDialog(QDialog):
         if not pa or not pb or not os.path.isfile(pa) or not os.path.isfile(pb):
             QMessageBox.warning(self, "Archivos requeridos", "Indicá dos archivos PDF existentes para comparar.")
             return
+        self.btn_run.setEnabled(False)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             res = compare_pdfs(pa, pb, include_visual=self.chk_visual.isChecked())
         except Exception as exc:  # noqa: BLE001
             QMessageBox.critical(self, "Error al comparar", str(exc))
             return
+        finally:
+            QApplication.restoreOverrideCursor()
+            self.btn_run.setEnabled(True)
         self._last_result = res
         self.btn_export.setEnabled(True)
         if res["are_equal"]:
             self.lbl_summary.setText("Los dos documentos tienen el mismo contenido textual y metadatos.")
         else:
             self.lbl_summary.setText(
-                f"Idénticas: {res['identical_pages']} · Modificadas: {res['modified_pages']} · "
-                f"Agregadas: {res['added_pages']} · Eliminadas: {res['removed_pages']}"
+                f"{res['modified_pages']} modificadas, {res['added_pages']} agregadas, "
+                f"{res['removed_pages']} eliminadas ({res['identical_pages']} sin cambios)"
             )
         self.output.setPlainText(format_compare_report(res))
 

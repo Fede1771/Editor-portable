@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fede1771/Editor-portable/releases/latest"><img src="https://img.shields.io/badge/versi%C3%B3n-2.2.1-blue" alt="Versión 2.2.0"></a>
+  <a href="https://github.com/Fede1771/Editor-portable/releases/latest"><img src="https://img.shields.io/badge/versi%C3%B3n-2.2.2-blue" alt="Versión 2.2.2"></a>
   <img src="https://img.shields.io/badge/plataforma-Windows%20x64-0078D6" alt="Windows x64">
   <img src="https://img.shields.io/badge/privacidad-100%25%20local-success" alt="Procesamiento 100% local">
   <img src="https://img.shields.io/badge/pruebas-272%20passed%20%7C%200%20skipped-success" alt="272 pruebas aprobadas">
@@ -174,7 +174,7 @@ flowchart LR
 | `L` | Insertar enlace web o salto interno | Herramientas |
 | `Shift + H` | Resaltar texto o área | Anotaciones |
 | `Shift + U` | Subrayar texto | Anotaciones |
-| `Shift + S` | Tachar texto | Anotaciones |
+| `Shift + K` | Tachar texto | Anotaciones |
 | `Ctrl + 1` | Ajustar vista al ancho de la página | Visualización |
 | `Ctrl + 2` | Ajustar vista a la página completa | Visualización |
 | `Ctrl + +` / `Ctrl + -` | Aumentar / Reducir nivel de zoom | Visualización |
@@ -256,7 +256,7 @@ Editor portable/
 │   ├── scripts/          Compilación PyInstaller (build_portable.py y .spec)
 │   ├── tests/            Suite pytest (272 pruebas unitarias, integración y capturas Qt)
 │   └── main.py           Punto de entrada, modo --self-test y CLI headless
-├── docs/releases/        Notas de versión (2.1.6, 2.1.7, 2.2.0, 2.2.1)
+├── docs/releases/        Notas de versión (2.1.6, 2.1.7, 2.2.0, 2.2.1, 2.2.2)
 ├── LICENSES/             Textos de licencias de terceros
 ├── .unslop-anything/     Contexto nativo Qt y registro de verificación visual
 ├── DESIGN.md / PRODUCT.md Criterios visuales nativos y alcance offline
@@ -344,6 +344,7 @@ El código de `app/` importa directamente **PySide6**, **PyMuPDF** y **pypdf**. 
 ## Información adicional
 ---
 
+- [Notas de la versión 2.2.2](docs/releases/2.2.2.md)
 - [Notas de la versión 2.2.1](docs/releases/2.2.1.md)
 - [Notas de la versión 2.2.0](docs/releases/2.2.0.md)
 - [Estructura detallada del proyecto](Proyecto/docs/ESTRUCTURA.md)

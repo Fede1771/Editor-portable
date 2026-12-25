@@ -70,7 +70,7 @@ class ThumbnailDelegate(QStyledItemDelegate):
                 ty = y + (thumb_h - th) // 2
                 painter.fillRect(QRect(tx + 2, ty + 2, tw, th), QColor(0, 0, 0, 30))
                 painter.drawPixmap(tx, ty, pix)
-                painter.setPen(QColor(180, 180, 180))
+                painter.setPen(option.palette.color(QPalette.Mid))
                 painter.drawRect(tx, ty, tw, th)
 
         # Número de página centrado abajo
@@ -155,6 +155,9 @@ class ThumbnailList(QListWidget):
             self.orderChanged.emit(order, self.selected_rows())
 
     def _fill_batch(self):
+        if getattr(self.doc, "is_closed", False):
+            self._timer.stop()
+            return
         for _ in range(4):
             if self._next >= self.doc.page_count:
                 self._timer.stop()
@@ -225,6 +228,22 @@ class BookmarkTree(QTreeWidget):
         self.expandToDepth(0)
 
 
+_ANNOT_TYPE_ES = {
+    "Highlight": "Resaltado",
+    "StrikeOut": "Tachado",
+    "Underline": "Subrayado",
+    "Squiggly": "Ondulado",
+    "Text": "Nota",
+    "FreeText": "Texto",
+    "Ink": "Trazo",
+    "Popup": "Nota",
+    "Stamp": "Sello",
+    "Square": "Rectángulo",
+    "Circle": "Círculo",
+    "Line": "Línea",
+}
+
+
 class CommentTree(QTreeWidget):
     """Árbol de comentarios y anotaciones embebidas agrupadas por página."""
 
@@ -233,7 +252,8 @@ class CommentTree(QTreeWidget):
 
     def __init__(self, doc: fitz.Document, parent=None):
         super().__init__(parent)
-        self.setHeaderLabels(["Comentarios"])
+        self.comment_count = 0
+        self.setHeaderHidden(True)
         self.setAnimated(True)
         self.load(doc)
 
@@ -246,6 +266,13 @@ class CommentTree(QTreeWidget):
             by_page.setdefault(a["page"], []).append(a)
 
         total_comments = len(annots)
+        self.comment_count = total_comments
+        if not by_page:
+            empty_item = QTreeWidgetItem(["Sin comentarios en este documento"])
+            empty_item.setFlags(Qt.NoItemFlags)
+            self.addTopLevelItem(empty_item)
+            return 0
+
         for pno in sorted(by_page.keys()):
             items = by_page[pno]
             page_item = QTreeWidgetItem([f"Página {pno + 1} ({len(items)})"])
@@ -255,10 +282,11 @@ class CommentTree(QTreeWidget):
             page_item.setFont(0, font)
 
             for a in items:
-                atype = a["type"]
+                raw_type = a["type"]
+                atype = _ANNOT_TYPE_ES.get(raw_type, raw_type)
                 author = a["author"]
                 content = a["content"]
-                label = f"[{atype}] {author}: {content}" if author != "Sin autor" else f"[{atype}] {content}"
+                label = f"{atype} ({author}): {content}" if author != "Sin autor" else f"{atype}: {content}"
                 child = QTreeWidgetItem([label])
                 child.setData(0, self.PAGE_ROLE, pno)
                 child.setData(0, self.RECT_ROLE, a["rect"])
@@ -384,17 +412,12 @@ class DocTab(QWidget):
         self.attachments = AttachmentWidget(doc, parent=self)
 
         self.side = QTabWidget()
+        self.side.setObjectName("SideTabs")
+        self.side.setAccessibleName("Paneles laterales")
         self.side.setMinimumWidth(0)
         self.side.minimumSizeHint = lambda: QSize(190, 100)
         self.side.setTabPosition(QTabWidget.West)
         self.side.setIconSize(QSize(20, 20))
-        self.side.setStyleSheet("""
-            QTabBar::tab {
-                min-width: 32px;
-                max-width: 38px;
-                padding: 10px 4px;
-            }
-        """)
         self.side.addTab(self.thumbs, lucide_icon("layout-grid", 18), "")
         self.side.addTab(self.bookmarks, lucide_icon("book-bookmark", 18), "")
         self.side.addTab(self.comments, lucide_icon("message-square", 18), "")
@@ -409,13 +432,13 @@ class DocTab(QWidget):
         self.security_banner = SecurityBanner(self)
         self.security_banner.sanitizeRequested.connect(self.sanitize_security)
 
-        self.search_bar = FloatingSearchBar()
+        self.search_bar = FloatingSearchBar(self.view.viewport())
+        self.view._search_bar = self.search_bar
         view_container = QWidget()
         view_layout = QVBoxLayout(view_container)
         view_layout.setContentsMargins(0, 0, 0, 0)
         view_layout.setSpacing(0)
         view_layout.addWidget(self.security_banner)
-        view_layout.addWidget(self.search_bar)
         view_layout.addWidget(self.view)
 
         self.splitter = QSplitter(Qt.Horizontal)
@@ -432,7 +455,7 @@ class DocTab(QWidget):
         if (
             doc.page_count <= 2
             and self.bookmarks.topLevelItemCount() == 0
-            and self.comments.topLevelItemCount() == 0
+            and self.comments.comment_count == 0
             and self.attachments.count() == 0
         ):
             self.side.hide()
@@ -565,12 +588,12 @@ class DocTab(QWidget):
     def _delete_thumb_pages(self, pages: list[int]):
         from ..Documentos import operations as ops
         if len(pages) >= self.doc.page_count:
-            QMessageBox.warning(self, "No permitido", "No puedes eliminar todas las páginas del documento.")
+            QMessageBox.warning(self, "No permitido", "No podés eliminar todas las páginas del documento.")
             return
         r = QMessageBox.question(
             self,
             "Eliminar páginas",
-            f"¿Deseas eliminar {len(pages)} página(s) seleccionada(s)?\nEsta acción se puede deshacer con Ctrl+Z.",
+            f"¿Querés eliminar {len(pages)} página(s) seleccionada(s)? Podés deshacer con Ctrl+Z.",
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.Yes,
         )
@@ -607,9 +630,9 @@ class DocTab(QWidget):
         if not document_has_signatures(self.doc):
             return True
         return QMessageBox.warning(
-            self, "Documento con Firma Digital",
+            self, "Firma digital en el documento",
             "Esta operación reescribirá un PDF con firmas digitales. "
-            "Las firmas existentes no se conservarán válidas en el resultado. ¿Continuar?",
+            "Las firmas existentes dejarán de ser válidas en el resultado. ¿Querés continuar?",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
         ) == QMessageBox.Yes
 
@@ -638,7 +661,7 @@ class DocTab(QWidget):
     def _sync_side_tabs(self):
         has_bm = self.bookmarks.topLevelItemCount() > 0
         self.side.setTabEnabled(1, has_bm)
-        total_c = self.comments.topLevelItemCount()
+        total_c = self.comments.comment_count
         self.side.setTabToolTip(2, f"Comentarios ({total_c})" if total_c else "Comentarios (0)")
         total_att = self.attachments.count()
         self.side.setTabToolTip(3, f"Archivos adjuntos ({total_att})" if total_att else "Archivos adjuntos (0)")

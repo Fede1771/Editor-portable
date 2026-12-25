@@ -9,7 +9,7 @@ from typing import Callable
 import pymupdf as fitz
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QFileDialog, QFileIconProvider, QHBoxLayout, QHeaderView,
+    QFileDialog, QHBoxLayout, QHeaderView, QLabel,
     QMenu, QMessageBox, QPushButton, QStyle, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
@@ -260,8 +260,6 @@ class AttachmentWidget(QWidget):
         self.doc = doc
         self.setMinimumWidth(0)
         self.minimumSizeHint = lambda: QSize(160, 100)
-        self.icon_provider = QFileIconProvider()
-        self.icon_provider.setOptions(QFileIconProvider.Option.DontUseCustomDirectoryIcons)
 
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["Nombre", "Tamaño"])
@@ -271,51 +269,66 @@ class AttachmentWidget(QWidget):
         self.tree.customContextMenuRequested.connect(self._show_context_menu)
         self.tree.itemDoubleClicked.connect(self._on_item_double_clicked)
 
-        # Barra de botones compacta en 2 filas para no forzar el ancho del panel lateral
-        btn_layout = QVBoxLayout()
-        btn_layout.setContentsMargins(4, 4, 4, 4)
-        btn_layout.setSpacing(3)
+        self.empty_label = QLabel("Sin archivos adjuntos")
+        self.empty_label.setAlignment(Qt.AlignCenter)
+        self.empty_label.setWordWrap(True)
 
-        row1 = QHBoxLayout()
-        row1.setSpacing(3)
-        self.btn_open = QPushButton("Abrir")
-        self.btn_open.setToolTip("Abrir el archivo adjunto seleccionado")
-        self.btn_open.clicked.connect(self.open_selected)
+        # Barra compacta para caber sin recorte en ~150 px útiles del panel lateral
+        from ..Interfaz.icons import lucide_icon
+        btn_row = QHBoxLayout()
+        btn_row.setContentsMargins(4, 4, 4, 4)
+        btn_row.setSpacing(4)
 
-        self.btn_save = QPushButton("Guardar…")
-        self.btn_save.setToolTip("Guardar el archivo seleccionado en el disco")
-        self.btn_save.clicked.connect(self.save_selected)
-
-        self.btn_extract_all = QPushButton("Extraer todo…")
-        self.btn_extract_all.setToolTip("Guardar todos los adjuntos en una carpeta")
-        self.btn_extract_all.clicked.connect(self.extract_all)
-
-        row1.addWidget(self.btn_open)
-        row1.addWidget(self.btn_save)
-        row1.addWidget(self.btn_extract_all)
-
-        row2 = QHBoxLayout()
-        row2.setSpacing(3)
-        self.btn_add = QPushButton("+ Adjuntar…")
+        self.btn_add = QPushButton("Adjuntar…")
         self.btn_add.setToolTip("Incrustar un nuevo archivo dentro del PDF")
         self.btn_add.clicked.connect(self.add_attachment)
 
-        self.btn_del = QPushButton("Eliminar")
-        self.btn_del.setToolTip("Eliminar el archivo adjunto del PDF")
+        self.btn_actions = QPushButton("Acciones")
+        self.btn_actions.setToolTip("Abrir, guardar, extraer todo o eliminar adjuntos")
+        actions_menu = QMenu(self.btn_actions)
+        self.act_open = actions_menu.addAction("Abrir", self.open_selected)
+        self.act_save = actions_menu.addAction("Guardar…", self.save_selected)
+        self.act_extract_all = actions_menu.addAction("Extraer todo…", self.extract_all)
+        actions_menu.addSeparator()
+        self.act_del = actions_menu.addAction("Eliminar", self.delete_selected)
+        self.btn_actions.setMenu(actions_menu)
+
+        # Conservar atributos btn_* para compatibilidad
+        self.btn_open = QPushButton("Abrir", self)
+        self.btn_open.hide()
+        self.btn_open.clicked.connect(self.open_selected)
+        self.btn_save = QPushButton("Guardar…", self)
+        self.btn_save.hide()
+        self.btn_save.clicked.connect(self.save_selected)
+        self.btn_extract_all = QPushButton("Extraer todo…", self)
+        self.btn_extract_all.hide()
+        self.btn_extract_all.clicked.connect(self.extract_all)
+        self.btn_del = QPushButton("Eliminar", self)
+        self.btn_del.hide()
         self.btn_del.clicked.connect(self.delete_selected)
 
-        row2.addWidget(self.btn_add)
-        row2.addWidget(self.btn_del)
+        ic_add = lucide_icon("paperclip", 14)
+        if not ic_add.isNull():
+            self.btn_add.setIcon(ic_add)
 
-        btn_layout.addLayout(row1)
-        btn_layout.addLayout(row2)
+        btn_row.addWidget(self.btn_add, 1)
+        btn_row.addWidget(self.btn_actions)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.tree)
-        layout.addLayout(btn_layout)
+        layout.addWidget(self.tree, 1)
+        layout.addWidget(self.empty_label)
+        layout.addLayout(btn_row)
 
         self.reload()
+
+    def _notify_status(self, message: str):
+        p = self.parent()
+        while p is not None:
+            if hasattr(p, "status_msg") and hasattr(p.status_msg, "setText"):
+                p.status_msg.setText(message)
+                return
+            p = p.parent() if hasattr(p, "parent") else None
 
     def count(self) -> int:
         return self.tree.topLevelItemCount()
@@ -347,6 +360,12 @@ class AttachmentWidget(QWidget):
             self.tree.addTopLevelItem(item)
 
         has_items = len(attachments) > 0
+        self.empty_label.setVisible(not has_items)
+        self.btn_actions.setEnabled(has_items)
+        self.act_open.setEnabled(has_items)
+        self.act_save.setEnabled(has_items)
+        self.act_extract_all.setEnabled(has_items)
+        self.act_del.setEnabled(has_items)
         self.btn_open.setEnabled(has_items)
         self.btn_save.setEnabled(has_items)
         self.btn_extract_all.setEnabled(has_items)
@@ -412,10 +431,10 @@ class AttachmentWidget(QWidget):
                     self,
                     "Advertencia de seguridad",
                     f"El archivo adjunto «{safe_name}» tiene una extensión activa o ejecutable ({ext}).\n\n"
-                    "Ejecutar este tipo de archivos directamente puede comprometer la seguridad de tu equipo "
+                    "Ejecutar este tipo de archivos directamente puede comprometer la seguridad de este equipo "
                     "si el PDF proviene de un origen desconocido.\n\n"
                     "Por seguridad, el editor no lo ejecutará automáticamente.\n"
-                    "¿Deseas guardarlo en una carpeta para analizarlo previamente?",
+                    "¿Querés guardarlo en una carpeta para revisarlo antes?",
                     QMessageBox.Save | QMessageBox.Cancel,
                     QMessageBox.Save,
                 )
@@ -430,7 +449,7 @@ class AttachmentWidget(QWidget):
                     f"El archivo adjunto «{safe_name}» tiene un tipo ({ext or 'sin extensión'}) que no figura "
                     "en la lista de formatos pasivos permitidos para apertura directa.\n\n"
                     "Por seguridad, no se abrirá automáticamente con una aplicación externa.\n"
-                    "¿Deseas guardarlo en disco para revisarlo manualmente?",
+                    "¿Querés guardarlo en disco para revisarlo manualmente?",
                     QMessageBox.Save | QMessageBox.Cancel,
                     QMessageBox.Save,
                 )
@@ -465,7 +484,7 @@ class AttachmentWidget(QWidget):
         try:
             data = get_attachment_bytes(self.doc, att)
             self._write_extracted_file(target, data)
-            QMessageBox.information(self, "Archivo guardado", f"Se guardó '{fn}' correctamente.")
+            self._notify_status(f"Adjunto '{fn}' guardado en {target}")
         except Exception as exc:
             QMessageBox.critical(self, "Error al guardar", f"No se pudo guardar el archivo:\n{exc}")
 
@@ -500,7 +519,7 @@ class AttachmentWidget(QWidget):
             with open(file_path, "rb") as f:
                 data = f.read()
             self._run_doc_edit(lambda d: d.embfile_add(fn, data, filename=fn, ufilename=fn))
-            QMessageBox.information(self, "Archivo adjuntado", f"Se adjuntó '{fn}' al PDF.\nRecuerda guardar los cambios (Ctrl+S).")
+            self._notify_status(f"Se adjuntó '{fn}'. Guardá con Ctrl+S.")
         except Exception as exc:
             QMessageBox.critical(self, "Error al adjuntar", f"No se pudo adjuntar el archivo:\n{exc}")
 
@@ -512,7 +531,7 @@ class AttachmentWidget(QWidget):
         r = QMessageBox.question(
             self,
             "Confirmar eliminación",
-            f"¿Deseas eliminar el archivo adjunto '{fn}' del documento?",
+            f"¿Querés eliminar el archivo adjunto '{fn}' del documento?",
             QMessageBox.Yes | QMessageBox.No,
         )
         if r != QMessageBox.Yes:
@@ -520,7 +539,7 @@ class AttachmentWidget(QWidget):
         try:
             spec = dict(att)
             self._run_doc_edit(lambda d: delete_attachment(d, spec))
-            QMessageBox.information(self, "Archivo eliminado", f"Se eliminó '{fn}'.\nRecuerda guardar los cambios (Ctrl+S).")
+            self._notify_status(f"Se eliminó el adjunto '{fn}'. Guardá con Ctrl+S.")
         except Exception as exc:
             QMessageBox.critical(self, "Error al eliminar", f"No se pudo eliminar el adjunto:\n{exc}")
 
