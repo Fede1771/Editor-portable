@@ -840,6 +840,7 @@ class DocTab(QWidget):
 
     def close_document(self):
         self.thumbs._timer.stop()
+        self.view.detach_document()
         self._clear_snapshots(self._undo)
         self._clear_snapshots(self._redo)
         self.doc.close()

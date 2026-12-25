@@ -699,9 +699,26 @@ class PdfView(QAbstractScrollArea):
         if hasattr(self, "_prefetch_timer"):
             self._prefetch_timer.start(120)
 
+    def _doc_is_open(self) -> bool:
+        return bool(self.doc) and not getattr(self.doc, "is_closed", False)
+
+    def detach_document(self) -> None:
+        if hasattr(self, "_prefetch_timer"):
+            self._prefetch_timer.stop()
+        self.page_count = 0
+        self._rows = []
+        self._row_rects = []
+        self._page_rects = {}
+        self._hits.clear()
+        self._selection_line_rects.clear()
+        self._selection_page = -1
+        self._selected_text = ""
+        self._cache.clear()
+        self._cache_bytes = 0
+
     def _prefetch_adjacent_pages(self):
         """Pre-renderiza en segundo plano las páginas adyacentes para scroll fluido e instantáneo."""
-        if self.page_count <= 1:
+        if not self._doc_is_open() or self.page_count <= 1:
             return
         p = self._current
         if self._zoom >= 2.5:
@@ -925,13 +942,12 @@ class PdfView(QAbstractScrollArea):
         self._selected_text = "\n".join(text_lines).strip()
 
     def paintEvent(self, event):
+        if self.page_count == 0 or not self._doc_is_open():
+            return
         painter = QPainter(self.viewport())
         dx = -self.horizontalScrollBar().value()
         dy = -self.verticalScrollBar().value()
         view_rect = QRectF(self.viewport().rect())
-
-        if self.page_count == 0:
-            return
 
         hits_by_page: dict[int, list[tuple[int, fitz.Rect]]] = {}
         for idx, (p, r) in enumerate(self._hits):

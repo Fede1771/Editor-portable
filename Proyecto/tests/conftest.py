@@ -42,6 +42,8 @@ def qapp():
             widget.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         app.processEvents()
+        from app.Interfaz.icons import clear_icon_cache
+        clear_icon_cache()
         gc.collect()
         assert not app.topLevelWidgets(), "Quedaron ventanas nativas vivas al finalizar las pruebas."
         app.shutdown()

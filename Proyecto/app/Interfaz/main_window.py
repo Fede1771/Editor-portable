@@ -97,6 +97,8 @@ class MainWindow(QMainWindow):
 
     def changeEvent(self, event):
         super().changeEvent(event)
+        if QApplication.closingDown():
+            return
         if event.type() in (QEvent.PaletteChange, QEvent.ApplicationPaletteChange) and not getattr(self, "_applying_theme", False):
             self._applying_theme = True
             try:
