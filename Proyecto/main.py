@@ -39,6 +39,9 @@ def main() -> int:
 
     app = QApplication(sys.argv)
     app.setApplicationName("Editor PDF Portable")
+    from app.Infraestructura.logging_setup import install_excepthook, setup_logging
+    setup_logging()
+    install_excepthook()
     from app.Seguridad.privacy import TempManager
     TempManager.sweep_orphaned_temps()
 

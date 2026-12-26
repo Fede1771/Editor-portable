@@ -72,6 +72,14 @@ class ThumbnailDelegate(QStyledItemDelegate):
                 painter.drawPixmap(tx, ty, pix)
                 painter.setPen(option.palette.color(QPalette.Mid))
                 painter.drawRect(tx, ty, tw, th)
+        else:
+            pw = min(thumb_w, max(48, int(thumb_h * 0.72)))
+            tx = rect.x() + max(0, (available_w - pw) // 2)
+            painter.save()
+            painter.fillRect(QRect(tx, y, pw, thumb_h), option.palette.color(QPalette.AlternateBase))
+            painter.setPen(QPen(option.palette.color(QPalette.Mid), 1))
+            painter.drawRect(tx, y, pw, thumb_h)
+            painter.restore()
 
         # Número de página centrado abajo
         p_str = index.data(Qt.DisplayRole)
@@ -109,9 +117,11 @@ class ThumbnailList(QListWidget):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setResizeMode(QListWidget.Adjust)
         self._next = 0
+        self._rendered: set[int] = set()
         self._failed_pages: set[int] = set()
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._fill_batch)
+        self.verticalScrollBar().valueChanged.connect(lambda *_: self._timer.start(15) if len(self._rendered) + len(self._failed_pages) < self.doc.page_count else None)
         self.model().rowsMoved.connect(lambda *_: QTimer.singleShot(0, self._emit_order))
         self.rebuild()
 
@@ -129,6 +139,7 @@ class ThumbnailList(QListWidget):
         self._timer.stop()
         self.blockSignals(True)
         self.clear()
+        self._rendered.clear()
         self._failed_pages.clear()
         thumb_h = THUMB_H
         for i in range(self.doc.page_count):
@@ -158,16 +169,33 @@ class ThumbnailList(QListWidget):
         if getattr(self.doc, "is_closed", False):
             self._timer.stop()
             return
-        for _ in range(4):
-            if self._next >= self.doc.page_count:
-                self._timer.stop()
-                return
+        total = self.doc.page_count
+        if len(self._rendered) + len(self._failed_pages) >= total:
+            self._timer.stop()
+            return
+        # Priorizar miniaturas visibles en el viewport antes de pre-renderizar el resto.
+        vp = self.viewport().rect()
+        candidates: list[int] = []
+        for r in range(self.count()):
+            if r in self._rendered or r in self._failed_pages:
+                continue
+            item = self.item(r)
+            if item is not None and self.visualItemRect(item).intersects(vp):
+                candidates.append(r)
+                if len(candidates) >= 4:
+                    break
+        while len(candidates) < 4 and self._next < total:
             idx = self._next
             self._next += 1
-            if idx in self._failed_pages:
-                continue
+            if idx not in self._rendered and idx not in self._failed_pages and idx not in candidates:
+                candidates.append(idx)
+        if not candidates:
+            self._timer.stop()
+            return
+        for idx in candidates:
             try:
                 self._set_icon(idx)
+                self._rendered.add(idx)
             except Exception as exc:
                 self._failed_pages.add(idx)
                 item = self.item(idx)
@@ -404,6 +432,7 @@ class DocTab(QWidget):
                 self._source_bytes = None
         self._undo: list[_DocSnapshot] = []
         self._redo: list[_DocSnapshot] = []
+        self._saved_undo_depth: int | None = 0
 
         self.view = PdfView(doc)
         self.thumbs = ThumbnailList(doc)
@@ -724,6 +753,10 @@ class DocTab(QWidget):
         while len(self._undo) > UNDO_LIMIT:
             old_snap = self._undo.pop(0)
             old_snap.cleanup()
+            if self._saved_undo_depth is not None:
+                self._saved_undo_depth -= 1
+                if self._saved_undo_depth < 0:
+                    self._saved_undo_depth = None
         self._clear_snapshots(self._redo)
         self.modified = True
         self._source_bytes = None
@@ -741,7 +774,7 @@ class DocTab(QWidget):
                 old_snap.cleanup()
             self._load_bytes(snap.get_bytes())
             snap.cleanup()
-            self.modified = True
+            self.modified = self._saved_undo_depth != len(self._undo)
             self._source_bytes = None
             self._refresh()
 
@@ -752,9 +785,13 @@ class DocTab(QWidget):
             while len(self._undo) > UNDO_LIMIT:
                 old_snap = self._undo.pop(0)
                 old_snap.cleanup()
+                if self._saved_undo_depth is not None:
+                    self._saved_undo_depth -= 1
+                    if self._saved_undo_depth < 0:
+                        self._saved_undo_depth = None
             self._load_bytes(snap.get_bytes())
             snap.cleanup()
-            self.modified = True
+            self.modified = self._saved_undo_depth != len(self._undo)
             self._source_bytes = None
             self._refresh()
 
@@ -768,7 +805,7 @@ class DocTab(QWidget):
         self.attachments.doc = new
         old.close()
 
-    def _refresh(self, select: list[int] | None = None, goto: int | None = None):
+    def _refresh(self, select: list[int] | None = None, goto: int | None = None, *, recheck_security: bool = True):
         # Una edición en la página visible no debe llevar el visor a su comienzo.
         target = goto if goto is not None else (select[0] if select else None)
         target_visible = target is not None and self.view.is_page_visible(target)
@@ -778,7 +815,8 @@ class DocTab(QWidget):
         self.comments.load(self.doc)
         self.attachments.reload()
         self._sync_side_tabs()
-        self.check_security()
+        if recheck_security:
+            self.check_security()
         if target is not None and not target_visible:
             self.view.goto_page(target)
         if not select:
@@ -835,6 +873,7 @@ class DocTab(QWidget):
             pass
         self.path = path or self.path
         self.modified = False
+        self._saved_undo_depth = len(self._undo)
         self.requires_full_rewrite = False
         self.edited.emit()
 

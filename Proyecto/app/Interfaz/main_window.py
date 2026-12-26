@@ -21,7 +21,7 @@ from ..Documentos import operations as ops
 from ..Documentos import table_edit
 from ..Documentos import annotations as annot_mod
 from ..Documentos import forms as forms_mod
-from ..Infraestructura.background import run_blocking, run_pdf_job  # noqa: F401 - run_blocking verificado por tests
+from ..Infraestructura.background import JobCancelledError, run_blocking, run_pdf_job  # noqa: F401 - run_blocking verificado por tests
 from .dialogs import (
     AddLinkDialog, AddNoteDialog, CombineDialog, ComparePdfDialog, CompressPdfDialog,
     ConvertImagesDialog, CropDialog, ExpandTableDialog, FillFormsDialog, FindRedactDialog, HeaderFooterDialog,
@@ -1148,7 +1148,7 @@ class MainWindow(QMainWindow):
             self,
             "Seleccionar imagen a insertar",
             init_dir,
-            "Imágenes (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff);;Todos los archivos (*)",
+            "Imágenes (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff);;Todos los archivos (*)",
         )
         if not path:
             return
@@ -1396,6 +1396,8 @@ class MainWindow(QMainWindow):
                 "images", tab.doc, out_dir, fmt=fmt, dpi=dpi, pages=pages,
             )
             self.status_msg.setText(f"Exportadas {len(exported)} imágenes a {out_dir}")
+        except JobCancelledError:
+            self.status_msg.setText("Exportación cancelada")
         except Exception as exc:  # noqa: BLE001
             QMessageBox.critical(self, "Error al exportar imágenes", str(exc))
 
@@ -1462,6 +1464,8 @@ class MainWindow(QMainWindow):
                 message += " Se usó inglés como alternativa en páginas " + ", ".join(map(str, report["fallback_language"])) + "."
             self.status_msg.setText(message)
             QMessageBox.information(self, "Resultado de OCR", message + "\nEl resultado se abrió en otra pestaña. Guardalo con Ctrl+S.")
+        except JobCancelledError:
+            self.status_msg.setText("Reconocimiento OCR cancelado")
         except Exception as exc:  # noqa: BLE001
             QMessageBox.critical(self, "Error en OCR", str(exc))
 
@@ -1519,6 +1523,8 @@ class MainWindow(QMainWindow):
             self.status_msg.setText(f"Comprimido: {orig_mb} MB → {final_mb} MB (-{saving}%)")
             if ans == QMessageBox.Yes:
                 self.open_file(out_path)
+        except JobCancelledError:
+            self.status_msg.setText("Compresión cancelada")
         except Exception as exc:  # noqa: BLE001
             QMessageBox.critical(self, "Error al comprimir", str(exc))
 

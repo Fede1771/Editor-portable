@@ -335,6 +335,11 @@ class ToolFinder(QDialog):
             if not action.isEnabled():
                 item.setFlags(item.flags() & ~Qt.ItemIsEnabled)
             self.items.addItem(item)
+        if self.items.count() == 0:
+            empty = QListWidgetItem("Sin coincidencias")
+            empty.setFlags(Qt.NoItemFlags)
+            self.items.addItem(empty)
+            return
         for i in range(self.items.count()):
             if self.items.item(i).flags() & Qt.ItemIsEnabled:
                 self.items.setCurrentRow(i)

@@ -31,7 +31,7 @@ def _resolve_data_dir() -> str:
 
 DATA_DIR = _resolve_data_dir()
 
-IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".jpe", ".bmp", ".gif", ".tif", ".tiff", ".jp2"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".jpe", ".bmp", ".gif", ".tif", ".tiff", ".jp2", ".webp"}
 
 IMAGE_MODES = {
     "Tamaño de la imagen": "image",
@@ -44,7 +44,7 @@ MAX_IMAGE_PAGE = 1191.0          # lado máximo (pt) de una página creada a par
 
 def file_filter() -> str:
     exts = sorted(IMAGE_EXTS | {".pdf"})
-    return "Archivos compatibles (" + " ".join(f"*{e}" for e in exts) + ");;Archivos PDF (*.pdf);;Imágenes (*.png *.jpg *.jpeg *.bmp *.tiff);;Todos los archivos (*)"
+    return "Archivos compatibles (" + " ".join(f"*{e}" for e in exts) + ");;Archivos PDF (*.pdf);;Imágenes (*.png *.jpg *.jpeg *.webp *.bmp *.tiff);;Todos los archivos (*)"
 
 
 def classify(path: str) -> str | None:

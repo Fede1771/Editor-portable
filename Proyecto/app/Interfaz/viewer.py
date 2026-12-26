@@ -832,14 +832,27 @@ class PdfView(QAbstractScrollArea):
         rect = fitz.Rect(min(pt1.x, pt2.x), min(pt1.y, pt2.y), max(pt1.x, pt2.x), max(pt1.y, pt2.y))
         return pno, rect
 
-    def _get_text_lines_in_rect(self, pno: int, rect: fitz.Rect) -> list[fitz.Rect]:
-        """Obtiene los rectángulos individuales de las líneas de texto dentro del área."""
+    @staticmethod
+    def _page_cache_put(cache: dict, key: int, value, max_entries: int = 48) -> None:
+        if key in cache:
+            cache.pop(key)
+        cache[key] = value
+        while len(cache) > max_entries:
+            oldest = next(iter(cache))
+            cache.pop(oldest, None)
+
+    def _get_words(self, pno: int) -> list:
         if pno not in self._words_cache:
             try:
-                self._words_cache[pno] = self.doc[pno].get_text("words")
+                raw_words = self.doc[pno].get_text("words")
+                self._page_cache_put(self._words_cache, pno, sorted(raw_words, key=lambda w: (w[5], w[6], w[7])))
             except Exception:
-                self._words_cache[pno] = []
-        words = self._words_cache.get(pno, [])
+                self._page_cache_put(self._words_cache, pno, [])
+        return self._words_cache.get(pno, [])
+
+    def _get_text_lines_in_rect(self, pno: int, rect: fitz.Rect) -> list[fitz.Rect]:
+        """Obtiene los rectángulos individuales de las líneas de texto dentro del área."""
+        words = self._get_words(pno)
         selected_words = []
         for w in words:
             w_rect = fitz.Rect(w[0], w[1], w[2], w[3])
@@ -896,13 +909,7 @@ class PdfView(QAbstractScrollArea):
             self._selected_text = ""
             return
 
-        if pno not in self._words_cache:
-            try:
-                raw_words = self.doc[pno].get_text("words")
-                self._words_cache[pno] = sorted(raw_words, key=lambda w: (w[5], w[6], w[7]))
-            except Exception:
-                self._words_cache[pno] = []
-        words = self._words_cache.get(pno, [])
+        words = self._get_words(pno)
 
         if not words:
             sel_rect = fitz.Rect(min(pt1.x, pt2.x), min(pt1.y, pt2.y), max(pt1.x, pt2.x), max(pt1.y, pt2.y))

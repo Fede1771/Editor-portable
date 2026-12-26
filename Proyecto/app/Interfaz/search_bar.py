@@ -1,5 +1,5 @@
 """Barra de búsqueda flotante moderna estilo navegador (Ctrl+F)."""
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -29,13 +29,19 @@ class FloatingSearchBar(QFrame):
         layout.setContentsMargins(6, 4, 6, 4)
         layout.setSpacing(4)
 
+        self._debounce_timer = QTimer(self)
+        self._debounce_timer.setSingleShot(True)
+        self._debounce_timer.setInterval(200)
+        self._debounce_timer.timeout.connect(lambda: self.searchTextChanged.emit(self.edit.text()))
+
         self.edit = QLineEdit()
         self.edit.setAccessibleName("Buscar texto en el PDF")
         self.edit.setPlaceholderText("Buscar en el PDF…")
-        self.edit.textChanged.connect(self.searchTextChanged.emit)
-        self.edit.returnPressed.connect(self.findNext.emit)
+        self.edit.textChanged.connect(self._on_text_changed)
+        self.edit.returnPressed.connect(self._flush_and_next)
 
         self.lbl_count = QLabel("")
+        self.lbl_count.setMinimumWidth(78)
         self.lbl_count.setAlignment(Qt.AlignCenter)
 
         self.btn_prev = QToolButton()
@@ -64,13 +70,26 @@ class FloatingSearchBar(QFrame):
 
         self.hide()
 
+    def _on_text_changed(self, text: str):
+        if not text:
+            self._debounce_timer.stop()
+            self.searchTextChanged.emit("")
+        else:
+            self._debounce_timer.start()
+
+    def _flush_and_next(self):
+        if self._debounce_timer.isActive():
+            self._debounce_timer.stop()
+            self.searchTextChanged.emit(self.edit.text())
+        self.findNext.emit()
+
     def reposition(self):
         parent = self.parentWidget()
         if parent is None:
             return
         self.adjustSize()
         margin = 12
-        w = min(self.sizeHint().width(), max(220, parent.width() - margin * 2))
+        w = max(280, min(self.sizeHint().width(), max(220, parent.width() - margin * 2)))
         self.setFixedWidth(w)
         x = max(margin, parent.width() - w - margin)
         self.move(x, margin)
