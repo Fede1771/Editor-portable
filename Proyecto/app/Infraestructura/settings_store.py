@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 import sys
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, QStandardPaths
 
 SETTINGS_ORG = "EditorPDFPortable"
 SETTINGS_APP = "Settings"
@@ -42,6 +42,17 @@ def portable_data_dir() -> str | None:
 def is_portable_mode() -> bool:
     """Indica si la aplicación está operando en modo portátil con archivo INI local."""
     return portable_data_dir() is not None
+
+
+def settings_dir() -> str:
+    """Carpeta de datos locales para registros y otros archivos auxiliares."""
+    override = os.environ.get("EDITORPDF_SETTINGS_DIR")
+    if override:
+        return override
+    portable_dir = portable_data_dir()
+    if portable_dir:
+        return portable_dir
+    return QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation)
 
 
 def app_settings() -> QSettings:

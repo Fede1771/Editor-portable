@@ -7,7 +7,7 @@ from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QApplication
 
 from app.Documentos import creation
-from app.Infraestructura import background, logging_setup
+from app.Infraestructura import background, logging_setup, settings_store
 from app.Interfaz.doc_tab import DocTab
 from app.Interfaz.search_bar import FloatingSearchBar
 from app.Seguridad import privacy
@@ -42,6 +42,12 @@ def test_logging_respects_private_mode():
     entry = logging_setup.log_event("info", "test_private_event", code=1)
     assert entry["event"] == "test_private_event"
     assert any(e["event"] == "test_private_event" for e in logging_setup.get_recent_logs())
+
+
+def test_logging_uses_isolated_settings_directory(tmp_path, monkeypatch):
+    monkeypatch.setenv("EDITORPDF_SETTINGS_DIR", str(tmp_path))
+    assert settings_store.settings_dir() == str(tmp_path)
+    assert logging_setup._log_dir() == tmp_path / "logs"
 
 
 def test_run_pdf_job_timeout_terminates_cleanly(qapp):
