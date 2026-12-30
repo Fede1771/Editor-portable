@@ -120,7 +120,7 @@ class ThumbnailList(QListWidget):
         self._rendered: set[int] = set()
         self._failed_pages: set[int] = set()
         self._timer = QTimer(self)
-        self._timer.timeout.connect(self._fill_batch)
+        self._timer.timeout.connect(self._on_timer_tick)
         self.verticalScrollBar().valueChanged.connect(lambda *_: self._timer.start(15) if len(self._rendered) + len(self._failed_pages) < self.doc.page_count else None)
         self.model().rowsMoved.connect(lambda *_: QTimer.singleShot(0, self._emit_order))
         self.rebuild()
@@ -134,6 +134,12 @@ class ThumbnailList(QListWidget):
         super().showEvent(event)
         self.doItemsLayout()
         self.viewport().update()
+        if len(self._rendered) + len(self._failed_pages) < self.doc.page_count:
+            self._timer.start(15)
+
+    def hideEvent(self, event):
+        self._timer.stop()
+        super().hideEvent(event)
 
     def rebuild(self, select: list[int] | None = None):
         self._timer.stop()
@@ -155,7 +161,32 @@ class ThumbnailList(QListWidget):
             self.setCurrentRow(select[0], QItemSelectionModel.NoUpdate)
         self.blockSignals(False)
         self._next = 0
-        self._timer.start(15)
+        if self.isVisible():
+            self._timer.start(15)
+
+    def invalidate_pages(self, pages: set[int], select: list[int] | None = None):
+        if self.count() != self.doc.page_count:
+            self.rebuild(select)
+            return
+        for p in pages:
+            if 0 <= p < self.count():
+                self._rendered.discard(p)
+                self._failed_pages.discard(p)
+                item = self.item(p)
+                if item is not None:
+                    item.setIcon(QIcon())
+                    item.setToolTip("")
+        if select is not None:
+            self.blockSignals(True)
+            self.clearSelection()
+            for r in select:
+                if 0 <= r < self.count():
+                    self.item(r).setSelected(True)
+            if select and 0 <= select[0] < self.count():
+                self.setCurrentRow(select[0], QItemSelectionModel.NoUpdate)
+            self.blockSignals(False)
+        if self.isVisible() and len(self._rendered) + len(self._failed_pages) < self.doc.page_count:
+            self._timer.start(15)
 
     def selected_rows(self) -> list[int]:
         return sorted(self.row(i) for i in self.selectedItems())
@@ -165,6 +196,12 @@ class ThumbnailList(QListWidget):
         if order != list(range(len(order))):
             self.orderChanged.emit(order, self.selected_rows())
 
+    def _on_timer_tick(self):
+        if not self.isVisible():
+            self._timer.stop()
+            return
+        self._fill_batch()
+
     def _fill_batch(self):
         if getattr(self.doc, "is_closed", False):
             self._timer.stop()
@@ -173,10 +210,14 @@ class ThumbnailList(QListWidget):
         if len(self._rendered) + len(self._failed_pages) >= total:
             self._timer.stop()
             return
-        # Priorizar miniaturas visibles en el viewport antes de pre-renderizar el resto.
+        # Priorizar únicamente miniaturas visibles en el viewport (O(visibles))
         vp = self.viewport().rect()
+        top_idx = self.indexAt(vp.topLeft()).row()
+        bot_idx = self.indexAt(vp.bottomRight()).row()
+        start = max(0, top_idx) if top_idx >= 0 else 0
+        end = min(total - 1, bot_idx + 1) if bot_idx >= 0 else min(total - 1, start + 12)
         candidates: list[int] = []
-        for r in range(self.count()):
+        for r in range(start, end + 1):
             if r in self._rendered or r in self._failed_pages:
                 continue
             item = self.item(r)
@@ -184,11 +225,6 @@ class ThumbnailList(QListWidget):
                 candidates.append(r)
                 if len(candidates) >= 4:
                     break
-        while len(candidates) < 4 and self._next < total:
-            idx = self._next
-            self._next += 1
-            if idx not in self._rendered and idx not in self._failed_pages and idx not in candidates:
-                candidates.append(idx)
         if not candidates:
             self._timer.stop()
             return
@@ -211,7 +247,7 @@ class ThumbnailList(QListWidget):
             max_pixels=MAX_THUMB_PIXELS,
             alpha=False,
         )
-        img = QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format_RGB888).copy()
+        img = QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format_RGB888)
         item = self.item(i)
         if item is not None:
             item.setIcon(QIcon(QPixmap.fromImage(img)))
@@ -608,11 +644,24 @@ class DocTab(QWidget):
 
     def _rotate_thumb_pages(self, pages: list[int], angle: int):
         from ..Documentos import operations as ops
-        self.run_edit(lambda d: ops.rotate_pages(d, pages, angle), select=pages)
+        self.run_edit(
+            lambda d: ops.rotate_pages(d, pages, angle),
+            select=pages,
+            changed_pages=set(pages),
+            refresh_bookmarks=False,
+            refresh_comments=False,
+            refresh_attachments=False,
+            recheck_security=False,
+        )
 
     def _duplicate_thumb_pages(self, pages: list[int]):
         from ..Documentos import operations as ops
-        self.run_edit(lambda d: ops.duplicate_pages(d, pages), select=pages)
+        self.run_edit(
+            lambda d: ops.duplicate_pages(d, pages),
+            select=pages,
+            refresh_attachments=False,
+            recheck_security=False,
+        )
 
     def _delete_thumb_pages(self, pages: list[int]):
         from ..Documentos import operations as ops
@@ -627,12 +676,22 @@ class DocTab(QWidget):
             QMessageBox.Yes,
         )
         if r == QMessageBox.Yes:
-            self.run_edit(lambda d: ops.delete_pages(d, pages))
+            self.run_edit(
+                lambda d: ops.delete_pages(d, pages),
+                refresh_attachments=False,
+                recheck_security=False,
+            )
 
     def _insert_blank_after(self, page_idx: int):
         from ..Documentos import operations as ops
         target = page_idx + 1
-        self.run_edit(lambda d: ops.insert_blank(d, target, like=page_idx), select=[target], goto=target)
+        self.run_edit(
+            lambda d: ops.insert_blank(d, target, like=page_idx),
+            select=[target],
+            goto=target,
+            refresh_attachments=False,
+            recheck_security=False,
+        )
 
     def _extract_thumb_pages(self, pages: list[int]):
         if not self.confirm_pdf_rewrite():
@@ -739,7 +798,18 @@ class DocTab(QWidget):
         from ..Documentos.document_io import serialize_pdf
         return serialize_pdf(self.doc)
 
-    def run_edit(self, fn, select: list[int] | None = None, goto: int | None = None):
+    def run_edit(
+        self,
+        fn,
+        select: list[int] | None = None,
+        goto: int | None = None,
+        *,
+        changed_pages: set[int] | None = None,
+        refresh_bookmarks: bool = True,
+        refresh_comments: bool = True,
+        refresh_attachments: bool = True,
+        recheck_security: bool = True,
+    ):
         """Aplica `fn(doc)` guardando una copia para deshacer. Si falla, restaura el documento."""
         snapshot = _DocSnapshot(self._serialize_doc_bytes())
         try:
@@ -760,7 +830,15 @@ class DocTab(QWidget):
         self._clear_snapshots(self._redo)
         self.modified = True
         self._source_bytes = None
-        self._refresh(select, goto)
+        self._refresh(
+            select,
+            goto,
+            changed_pages=changed_pages,
+            refresh_bookmarks=refresh_bookmarks,
+            refresh_comments=refresh_comments,
+            refresh_attachments=refresh_attachments,
+            recheck_security=recheck_security,
+        )
 
     def mark_requires_full_rewrite(self) -> None:
         self.requires_full_rewrite = True
@@ -805,16 +883,33 @@ class DocTab(QWidget):
         self.attachments.doc = new
         old.close()
 
-    def _refresh(self, select: list[int] | None = None, goto: int | None = None, *, recheck_security: bool = True):
+    def _refresh(
+        self,
+        select: list[int] | None = None,
+        goto: int | None = None,
+        *,
+        changed_pages: set[int] | None = None,
+        refresh_bookmarks: bool = True,
+        refresh_comments: bool = True,
+        refresh_attachments: bool = True,
+        recheck_security: bool = True,
+    ):
         # Una edición en la página visible no debe llevar el visor a su comienzo.
         target = goto if goto is not None else (select[0] if select else None)
         target_visible = target is not None and self.view.is_page_visible(target)
-        self.view.reload(self.doc)
-        self.thumbs.rebuild(select)
-        self.bookmarks.load(self.doc)
-        self.comments.load(self.doc)
-        self.attachments.reload()
-        self._sync_side_tabs()
+        self.view.reload(self.doc, changed_pages=changed_pages)
+        if changed_pages is not None and self.thumbs.count() == self.doc.page_count:
+            self.thumbs.invalidate_pages(changed_pages, select)
+        else:
+            self.thumbs.rebuild(select)
+        if refresh_bookmarks:
+            self.bookmarks.load(self.doc)
+        if refresh_comments:
+            self.comments.load(self.doc)
+        if refresh_attachments:
+            self.attachments.reload()
+        if refresh_bookmarks or refresh_comments or refresh_attachments or changed_pages is None:
+            self._sync_side_tabs()
         if recheck_security:
             self.check_security()
         if target is not None and not target_visible:
@@ -826,7 +921,12 @@ class DocTab(QWidget):
     def _on_order_changed(self, order: list[int], selected_rows: list[int]):
         from ..Documentos import operations as ops
         try:
-            self.run_edit(lambda d: ops.reorder(d, order), select=selected_rows)
+            self.run_edit(
+                lambda d: ops.reorder(d, order),
+                select=selected_rows,
+                refresh_attachments=False,
+                recheck_security=False,
+            )
         except Exception:  # noqa: BLE001
             self.thumbs.rebuild()
 

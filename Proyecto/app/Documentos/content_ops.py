@@ -978,40 +978,47 @@ def detect_card_border(page: fitz.Page, bbox: fitz.Rect) -> fitz.Rect | None:
         tb_x1 = int((bbox.x1 - search_rect.x0) * scale_x)
         tb_y1 = int((bbox.y1 - search_rect.y0) * scale_y)
 
+        samples = memoryview(pix.samples)
+        stride = pix.stride
+        ncomp = pix.n
+        pw, ph = pix.width, pix.height
+
+        def _is_dark(x: int, y: int) -> bool:
+            off = y * stride + x * ncomp
+            if ncomp >= 3:
+                return (299 * samples[off] + 587 * samples[off + 1] + 114 * samples[off + 2]) < 140000
+            return samples[off] < 140
+
         top_y, bot_y, left_x, right_x = None, None, None, None
-        for y in range(0, min(pix.height, tb_y0 + 8)):
-            cnt = sum(
-                1 for x in range(pix.width)
-                if 0.299 * pix.pixel(x, y)[0] + 0.587 * pix.pixel(x, y)[1] + 0.114 * pix.pixel(x, y)[2] < 140
-            )
-            if cnt >= pix.width * 0.40:
+        row_thresh = pw * 0.40
+        for y in range(0, min(ph, tb_y0 + 8)):
+            row_off = y * stride
+            if ncomp >= 3:
+                cnt = sum(1 for x in range(pw) if (299 * samples[row_off + x * ncomp] + 587 * samples[row_off + x * ncomp + 1] + 114 * samples[row_off + x * ncomp + 2]) < 140000)
+            else:
+                cnt = sum(1 for x in range(pw) if samples[row_off + x] < 140)
+            if cnt >= row_thresh:
                 top_y = y
                 break
 
-        for y in range(pix.height - 1, max(0, tb_y1 - 10), -1):
-            cnt = sum(
-                1 for x in range(pix.width)
-                if 0.299 * pix.pixel(x, y)[0] + 0.587 * pix.pixel(x, y)[1] + 0.114 * pix.pixel(x, y)[2] < 140
-            )
-            if cnt >= pix.width * 0.40:
+        for y in range(ph - 1, max(0, tb_y1 - 10), -1):
+            row_off = y * stride
+            if ncomp >= 3:
+                cnt = sum(1 for x in range(pw) if (299 * samples[row_off + x * ncomp] + 587 * samples[row_off + x * ncomp + 1] + 114 * samples[row_off + x * ncomp + 2]) < 140000)
+            else:
+                cnt = sum(1 for x in range(pw) if samples[row_off + x] < 140)
+            if cnt >= row_thresh:
                 bot_y = y
                 break
 
-        for x in range(0, min(pix.width, tb_x0 + 8)):
-            cnt = sum(
-                1 for y in range(pix.height)
-                if 0.299 * pix.pixel(x, y)[0] + 0.587 * pix.pixel(x, y)[1] + 0.114 * pix.pixel(x, y)[2] < 140
-            )
-            if cnt >= pix.height * 0.40:
+        col_thresh = ph * 0.40
+        for x in range(0, min(pw, tb_x0 + 8)):
+            if sum(1 for y in range(ph) if _is_dark(x, y)) >= col_thresh:
                 left_x = x
                 break
 
-        for x in range(pix.width - 1, max(0, tb_x1 - 10), -1):
-            cnt = sum(
-                1 for y in range(pix.height)
-                if 0.299 * pix.pixel(x, y)[0] + 0.587 * pix.pixel(x, y)[1] + 0.114 * pix.pixel(x, y)[2] < 140
-            )
-            if cnt >= pix.height * 0.40:
+        for x in range(pw - 1, max(0, tb_x1 - 10), -1):
+            if sum(1 for y in range(ph) if _is_dark(x, y)) >= col_thresh:
                 right_x = x
                 break
 
@@ -1259,13 +1266,14 @@ def replace_text_block(
     # Aplicar las mismas garantías de alcance y recursos que la censura manual.
     widgets = [w for w in page.widgets() if w.rect.intersects(redact_rect)]
     annots = [a for a in page.annots() if a.rect.intersects(redact_rect)]
-    roots = {terminal_field_owner(doc, w.xref) for w in widgets}
-    _require_complete_field_scope(roots, {page_idx}, _field_widget_pages(doc))
-    protected = _preserved_objects(doc, roots, [a.xref for a in annots])
-    for w in widgets:
-        _delete_widget_completely(doc, page, w, protected)
-    for a in annots:
-        _delete_annot_completely(doc, page, a, protected)
+    if widgets or annots:
+        roots = {terminal_field_owner(doc, w.xref) for w in widgets}
+        _require_complete_field_scope(roots, {page_idx}, _field_widget_pages(doc))
+        protected = _preserved_objects(doc, roots, [a.xref for a in annots])
+        for w in widgets:
+            _delete_widget_completely(doc, page, w, protected)
+        for a in annots:
+            _delete_annot_completely(doc, page, a, protected)
 
     # Redactar texto existente (evitando eliminar trazados vectoriales)
     page.add_redact_annot(redact_rect, fill=fill_color)

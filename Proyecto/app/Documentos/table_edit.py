@@ -346,28 +346,41 @@ def _same_fill(f1, f2) -> bool:
     return all(abs(a - b) <= 0.02 for a, b in zip(f1, f2))
 
 
-def _is_filled_slice(r: fitz.Rect, fill, horiz: bool, all_paths: list[dict] | None) -> bool:
+def _build_filled_index(all_paths: list[dict] | None) -> list[tuple[tuple | list | None, fitz.Rect]]:
+    """Pre-filtra solo caminos con relleno válido para acelerar _is_filled_slice."""
     if not all_paths:
+        return []
+    out = []
+    for p in all_paths:
+        ofill = p.get("fill")
+        if ofill is not None:
+            r = fitz.Rect(p["rect"])
+            if r.width > 4.0 or r.height > 4.0:
+                out.append((ofill, r))
+    return out
+
+
+def _is_filled_slice(r: fitz.Rect, fill, horiz: bool, filled_index: list[tuple] | None) -> bool:
+    if not filled_index:
         return False
-    for other in all_paths:
-        ofill = other.get("fill")
-        if ofill is None or not _same_fill(fill, ofill):
+    rx0, ry0, rx1, ry1 = r.x0, r.y0, r.x1, r.y1
+    for ofill, or_ in filled_index:
+        if ofill is not fill and not _same_fill(fill, ofill):
             continue
-        or_ = fitz.Rect(other["rect"])
         if or_ == r:
             continue
         if horiz:
-            if or_.height > 4.0 and or_.x0 <= r.x0 + 1.5 and or_.x1 >= r.x1 - 1.5:
-                if abs(or_.y1 - r.y0) <= 0.5 or abs(or_.y0 - r.y1) <= 0.5:
+            if or_.height > 4.0 and or_.x0 <= rx0 + 1.5 and or_.x1 >= rx1 - 1.5:
+                if abs(or_.y1 - ry0) <= 0.5 or abs(or_.y0 - ry1) <= 0.5:
                     return True
         else:
-            if or_.width > 4.0 and or_.y0 <= r.y0 + 1.5 and or_.y1 >= r.y1 - 1.5:
-                if abs(or_.x1 - r.x0) <= 0.5 or abs(or_.x0 - r.x1) <= 0.5:
+            if or_.width > 4.0 and or_.y0 <= ry0 + 1.5 and or_.y1 >= ry1 - 1.5:
+                if abs(or_.x1 - rx0) <= 0.5 or abs(or_.x0 - rx1) <= 0.5:
                     return True
     return False
 
 
-def _thin_filled_bar_segments(path: dict, all_paths: list[dict] | None = None):
+def _thin_filled_bar_segments(path: dict, filled_index: list[tuple] | None = None):
     """Extrae segmentos horizontales o verticales de rectángulos rellenos finos (bordes HTML/PDF)."""
     fill = path.get("fill")
     if fill is None or "s" in path.get("type", ""):
@@ -385,7 +398,7 @@ def _thin_filled_bar_segments(path: dict, all_paths: list[dict] | None = None):
             continue
         r = fitz.Rect(item[1])
         if 0.05 <= r.width <= 2.5 and r.height >= 4.0:
-            if _is_filled_slice(r, fill, False, all_paths):
+            if _is_filled_slice(r, fill, False, filled_index):
                 continue
             x = (r.x0 + r.x1) / 2.0
             yield (
@@ -394,7 +407,7 @@ def _thin_filled_bar_segments(path: dict, all_paths: list[dict] | None = None):
                 dict(style, width=max(0.5, r.width)),
             )
         elif 0.05 <= r.height <= 2.5 and r.width >= 4.0:
-            if _is_filled_slice(r, fill, True, all_paths):
+            if _is_filled_slice(r, fill, True, filled_index):
                 continue
             y = (r.y0 + r.y1) / 2.0
             yield (
@@ -405,6 +418,7 @@ def _thin_filled_bar_segments(path: dict, all_paths: list[dict] | None = None):
 
 
 def _segments(paths):
+    filled_index = _build_filled_index(paths)
     for path in paths:
         if path.get("color") is not None and "s" in path["type"]:
             for item in path["items"]:
@@ -415,7 +429,7 @@ def _segments(paths):
                     for a, b in [(r.tl, r.tr), (r.tr, r.br), (r.br, r.bl), (r.bl, r.tl)]:
                         yield a, b, path
         else:
-            for a, b, style in _thin_filled_bar_segments(path, paths):
+            for a, b, style in _thin_filled_bar_segments(path, filled_index):
                 yield a, b, style
 
 
@@ -442,9 +456,10 @@ def _synthetic_stroke(base_path: dict, items: list, rect: fitz.Rect, color, widt
 
 def table_border_paths(paths: list[dict]) -> list[dict]:
     """Prepara trazos para detección de tablas, incluyendo bordes finos rellenos y encabezados sin trazo."""
+    filled_index = _build_filled_index(paths)
     result = [p for p in paths if p.get("color") is not None and "s" in p["type"]]
     for path in paths:
-        for a, b, style in _thin_filled_bar_segments(path, paths):
+        for a, b, style in _thin_filled_bar_segments(path, filled_index):
             rect = fitz.Rect(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
             result.append(_synthetic_stroke(
                 path, [("l", a, b)], rect, style["color"], style["width"], style.get("stroke_opacity", 1.0),
@@ -528,8 +543,9 @@ def _blank_row(page, paths, row, y0, y1, *, horizontal=False, bottom=False, top_
         page.draw_rect(fitz.Rect(cell.x0, y0, cell.x1, y1), color=None,
                        fill=_fill_at(paths, fitz.Point((cell.x0 + cell.x1) / 2, sample_y)))
     bounds = fitz.Rect(row["bbox"])
+    all_segs = list(_segments(paths))
     drawn_x: set[float] = set()
-    for a, b, style in _segments(paths):
+    for a, b, style in all_segs:
         if abs(a.x - b.x) < EPS and min(a.y, b.y) <= sample_y <= max(a.y, b.y):
             if bounds.x0 - 2 <= a.x <= bounds.x1 + 2:
                 kx = round(a.x, 1)
@@ -540,7 +556,7 @@ def _blank_row(page, paths, row, y0, y1, *, horizontal=False, bottom=False, top_
         def _horiz_cands(target_y):
             return [
                 (abs(a.y - target_y), a, b, style)
-                for a, b, style in _segments(paths)
+                for a, b, style in all_segs
                 if abs(a.y - b.y) < EPS and min(a.x, b.x) < bounds.x1
                 and max(a.x, b.x) > bounds.x0 and abs(a.y - target_y) < 2
             ]

@@ -37,9 +37,6 @@ def _install_fitz_hooks() -> None:
                 raw_bytes = bytes(kwargs["stream"])
             elif len(args) >= 2 and isinstance(args[1], (bytes, bytearray)):
                 raw_bytes = bytes(args[1])
-            elif len(args) == 1 and isinstance(args[0], (str, os.PathLike)) and os.path.isfile(args[0]):
-                with open(args[0], "rb") as fh:
-                    raw_bytes = fh.read()
             if raw_bytes is not None:
                 setattr(doc, "_editorpdf_source_bytes", raw_bytes)
         except Exception:

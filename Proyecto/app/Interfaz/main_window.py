@@ -980,7 +980,16 @@ class MainWindow(QMainWindow):
 
     def _run_table_edit_with_expand_prompt(self, tab: DocTab, make_fn, message: str, pno: int) -> bool:
         try:
-            tab.run_edit(make_fn(False), select=[pno], goto=pno)
+            tab.run_edit(
+                make_fn(False),
+                select=[pno],
+                goto=pno,
+                changed_pages={pno},
+                refresh_bookmarks=False,
+                refresh_comments=False,
+                refresh_attachments=False,
+                recheck_security=False,
+            )
             self.status_msg.setText(message)
             return True
         except table_edit.InsufficientPageSpaceError:
@@ -994,7 +1003,18 @@ class MainWindow(QMainWindow):
             )
             if resp != QMessageBox.Yes:
                 return False
-            return self._edit(tab, make_fn(True), message, select=[pno], goto=pno)
+            return self._edit(
+                tab,
+                make_fn(True),
+                message,
+                select=[pno],
+                goto=pno,
+                changed_pages={pno},
+                refresh_bookmarks=False,
+                refresh_comments=False,
+                refresh_attachments=False,
+                recheck_security=False,
+            )
         except Exception as exc:  # noqa: BLE001
             QMessageBox.warning(self, "No se pudo completar", str(exc))
             return False
@@ -1028,16 +1048,46 @@ class MainWindow(QMainWindow):
         pno, table = request["page"], request["table"]
         row, column = request["row"], request["column"]
         if action == "delete_row":
-            ok = self._edit(tab, lambda doc: table_edit.delete_row(doc, pno, table, row),
-                            "Fila eliminada; el contenido inferior se acomodó hacia arriba.", select=[pno], goto=pno)
+            ok = self._edit(
+                tab,
+                lambda doc: table_edit.delete_row(doc, pno, table, row),
+                "Fila eliminada; el contenido inferior se acomodó hacia arriba.",
+                select=[pno],
+                goto=pno,
+                changed_pages={pno},
+                refresh_bookmarks=False,
+                refresh_comments=False,
+                refresh_attachments=False,
+                recheck_security=False,
+            )
             message = "Fila eliminada; el contenido inferior se acomodó hacia arriba."
         elif action == "delete_column":
-            ok = self._edit(tab, lambda doc: table_edit.delete_column(doc, pno, table, column),
-                            "Columna eliminada; se redistribuyó el ancho de las restantes.", select=[pno], goto=pno)
+            ok = self._edit(
+                tab,
+                lambda doc: table_edit.delete_column(doc, pno, table, column),
+                "Columna eliminada; se redistribuyó el ancho de las restantes.",
+                select=[pno],
+                goto=pno,
+                changed_pages={pno},
+                refresh_bookmarks=False,
+                refresh_comments=False,
+                refresh_attachments=False,
+                recheck_security=False,
+            )
             message = "Columna eliminada; se redistribuyó el ancho de las restantes."
         elif action in ("column_after", "column_before"):
-            ok = self._edit(tab, lambda doc, col=column: table_edit.insert_column(doc, pno, table, col, before=action == "column_before"),
-                            "Columna insertada; se redistribuyó el ancho dentro de la tabla.", select=[pno], goto=pno)
+            ok = self._edit(
+                tab,
+                lambda doc, col=column: table_edit.insert_column(doc, pno, table, col, before=action == "column_before"),
+                "Columna insertada; se redistribuyó el ancho dentro de la tabla.",
+                select=[pno],
+                goto=pno,
+                changed_pages={pno},
+                refresh_bookmarks=False,
+                refresh_comments=False,
+                refresh_attachments=False,
+                recheck_security=False,
+            )
             message = "Columna insertada; se redistribuyó el ancho dentro de la tabla."
             column += action == "column_after"
         else:
@@ -1054,7 +1104,9 @@ class MainWindow(QMainWindow):
             )
             row += action == "row_below"
         if ok:
-            tables = ops.detect_tables_on_page(tab.doc[pno])
+            tables = tab.view._tables_cache.get(pno)
+            if tables is None:
+                tables = ops.detect_tables_on_page(tab.doc[pno])
             match = next((t for t in tables if abs(t["bbox"][0] - table["bbox"][0]) < 3 and abs(t["bbox"][1] - table["bbox"][1]) < 3), None)
             if match:
                 tab.view.select_table_cell(pno, match["index"], row, column, tables=tables)
@@ -1103,6 +1155,11 @@ class MainWindow(QMainWindow):
                 ),
                 f"Texto editado en página {pno + 1}",
                 goto=pno,
+                changed_pages={pno},
+                refresh_bookmarks=False,
+                refresh_comments=False,
+                refresh_attachments=False,
+                recheck_security=False,
             )
         else:
             # Inserción de un nuevo texto en área libre
@@ -1118,6 +1175,11 @@ class MainWindow(QMainWindow):
                 ),
                 f"Nuevo texto insertado en página {pno + 1}",
                 goto=pno,
+                changed_pages={pno},
+                refresh_bookmarks=False,
+                refresh_comments=False,
+                refresh_attachments=False,
+                recheck_security=False,
             )
 
     def _on_redact_requested(self, tab: DocTab, pno: int, rect: fitz.Rect):
@@ -1157,6 +1219,11 @@ class MainWindow(QMainWindow):
             lambda d: cops.insert_image(d, pno, rect, path),
             f"Imagen insertada en página {pno + 1}",
             goto=pno,
+            changed_pages={pno},
+            refresh_bookmarks=False,
+            refresh_comments=False,
+            refresh_attachments=False,
+            recheck_security=False,
         )
 
     def _on_link_requested(self, tab: DocTab, pno: int, rect: fitz.Rect):
@@ -1180,6 +1247,10 @@ class MainWindow(QMainWindow):
             lambda d: annot_mod.add_ink_annotation(d, pno, [stroke], color=(0.0, 0.2, 0.8), width=2.5),
             f"Trazo de lápiz añadido en página {pno + 1}",
             goto=pno,
+            changed_pages={pno},
+            refresh_bookmarks=False,
+            refresh_attachments=False,
+            recheck_security=False,
         )
 
     def _on_note_requested(self, tab: DocTab, pno: int, pt: fitz.Point):
@@ -1193,6 +1264,10 @@ class MainWindow(QMainWindow):
             lambda d: annot_mod.add_note_annotation(d, pno, pt, txt, author=auth),
             f"Nota adhesiva añadida en página {pno + 1}",
             goto=pno,
+            changed_pages={pno},
+            refresh_bookmarks=False,
+            refresh_attachments=False,
+            recheck_security=False,
         )
 
     def _on_highlight_requested(self, tab: DocTab, pno: int, rect: fitz.Rect | list):
@@ -1202,6 +1277,10 @@ class MainWindow(QMainWindow):
             lambda d: annot_mod.add_highlight_annotation(d, pno, rects),
             f"Texto resaltado en página {pno + 1}",
             goto=pno,
+            changed_pages={pno},
+            refresh_bookmarks=False,
+            refresh_attachments=False,
+            recheck_security=False,
         )
 
     def _on_underline_requested(self, tab: DocTab, pno: int, rect: fitz.Rect | list):
@@ -1211,6 +1290,10 @@ class MainWindow(QMainWindow):
             lambda d: annot_mod.add_underline_annotation(d, pno, rects),
             f"Subrayado añadido en página {pno + 1}",
             goto=pno,
+            changed_pages={pno},
+            refresh_bookmarks=False,
+            refresh_attachments=False,
+            recheck_security=False,
         )
 
     def _on_strikeout_requested(self, tab: DocTab, pno: int, rect: fitz.Rect | list):
@@ -1220,6 +1303,10 @@ class MainWindow(QMainWindow):
             lambda d: annot_mod.add_strikeout_annotation(d, pno, rects),
             f"Tachado añadido en página {pno + 1}",
             goto=pno,
+            changed_pages={pno},
+            refresh_bookmarks=False,
+            refresh_attachments=False,
+            recheck_security=False,
         )
 
     def fill_form_fields(self):
@@ -1594,9 +1681,31 @@ class MainWindow(QMainWindow):
         self.status_msg.setText(f"PDF combinado con {doc.page_count} páginas. Guardalo con Ctrl+S.")
 
     # --------------------------------------------------- operaciones de páginas
-    def _edit(self, tab: DocTab, fn, message: str, select=None, goto=None) -> bool:
+    def _edit(
+        self,
+        tab: DocTab,
+        fn,
+        message: str,
+        select=None,
+        goto=None,
+        *,
+        changed_pages: set[int] | None = None,
+        refresh_bookmarks: bool = True,
+        refresh_comments: bool = True,
+        refresh_attachments: bool = True,
+        recheck_security: bool = True,
+    ) -> bool:
         try:
-            tab.run_edit(fn, select=select, goto=goto)
+            tab.run_edit(
+                fn,
+                select=select,
+                goto=goto,
+                changed_pages=changed_pages,
+                refresh_bookmarks=refresh_bookmarks,
+                refresh_comments=refresh_comments,
+                refresh_attachments=refresh_attachments,
+                recheck_security=recheck_security,
+            )
         except Exception as exc:  # noqa: BLE001
             QMessageBox.warning(self, "No se pudo completar", str(exc))
             return False
@@ -1635,8 +1744,14 @@ class MainWindow(QMainWindow):
             return
         sel = tab.selected_pages()
         at = sel[-1] + 1
-        self._edit(tab, lambda d: ops.insert_blank(d, at, like=sel[-1]),
-                   "Página en blanco insertada", select=[at])
+        self._edit(
+            tab,
+            lambda d: ops.insert_blank(d, at, like=sel[-1]),
+            "Página en blanco insertada",
+            select=[at],
+            refresh_attachments=False,
+            recheck_security=False,
+        )
 
     def replace_pages(self):
         tab = self.current_tab()
@@ -1684,7 +1799,14 @@ class MainWindow(QMainWindow):
         if QMessageBox.question(self, "Eliminar páginas", f"¿Eliminar {self._label(sel)}?") != QMessageBox.Yes:
             return
         goto = min(sel[0], tab.doc.page_count - len(sel) - 1)
-        self._edit(tab, lambda d: ops.delete_pages(d, sel), f"Eliminadas {self._label(sel)}", select=[goto])
+        self._edit(
+            tab,
+            lambda d: ops.delete_pages(d, sel),
+            f"Eliminadas {self._label(sel)}",
+            select=[goto],
+            refresh_attachments=False,
+            recheck_security=False,
+        )
 
     def duplicate_pages(self):
         tab = self.current_tab()
@@ -1692,14 +1814,31 @@ class MainWindow(QMainWindow):
             return
         sel = sorted(set(tab.selected_pages()))
         new_sel = [p + k + 1 for k, p in enumerate(sel)]
-        self._edit(tab, lambda d: ops.duplicate_pages(d, sel), f"Duplicadas {self._label(sel)}", select=new_sel)
+        self._edit(
+            tab,
+            lambda d: ops.duplicate_pages(d, sel),
+            f"Duplicadas {self._label(sel)}",
+            select=new_sel,
+            refresh_attachments=False,
+            recheck_security=False,
+        )
 
     def rotate_pages(self, angle: int):
         tab = self.current_tab()
         if not tab:
             return
         sel = tab.selected_pages()
-        self._edit(tab, lambda d: ops.rotate_pages(d, sel, angle), f"Giradas {self._label(sel)}", select=sel)
+        self._edit(
+            tab,
+            lambda d: ops.rotate_pages(d, sel, angle),
+            f"Giradas {self._label(sel)}",
+            select=sel,
+            changed_pages=set(sel),
+            refresh_bookmarks=False,
+            refresh_comments=False,
+            refresh_attachments=False,
+            recheck_security=False,
+        )
 
     def move_pages(self, direction: int):
         tab = self.current_tab()
@@ -1710,7 +1849,14 @@ class MainWindow(QMainWindow):
         if order is None:
             return
         new_sel = [order.index(p) for p in sel]
-        self._edit(tab, lambda d: ops.reorder(d, order), "Páginas movidas", select=new_sel)
+        self._edit(
+            tab,
+            lambda d: ops.reorder(d, order),
+            "Páginas movidas",
+            select=new_sel,
+            refresh_attachments=False,
+            recheck_security=False,
+        )
 
     def split_document(self):
         tab = self.current_tab()
@@ -1761,8 +1907,17 @@ class MainWindow(QMainWindow):
         if pages is None:
             return
         m = dlg.margins_pt()
-        self._edit(tab, lambda d: ops.crop_pages(d, pages, m["left"], m["top"], m["right"], m["bottom"]),
-                   f"Recortadas {self._label(pages)}", goto=tab.view.current_page)
+        self._edit(
+            tab,
+            lambda d: ops.crop_pages(d, pages, m["left"], m["top"], m["right"], m["bottom"]),
+            f"Recortadas {self._label(pages)}",
+            goto=tab.view.current_page,
+            changed_pages=set(pages),
+            refresh_bookmarks=False,
+            refresh_comments=False,
+            refresh_attachments=False,
+            recheck_security=False,
+        )
 
     def expand_table_row(self):
         tab = self.current_tab()
@@ -1822,7 +1977,14 @@ class MainWindow(QMainWindow):
             lambda d: ops.add_watermark(
                 d, pages, dlg.text.text(), dlg.size.value(), dlg.color.rgb(),
                 dlg.opacity.value() / 100, dlg.angle.value(), dlg.behind.isChecked()),
-            f"Marca de agua aplicada a {self._label(pages)}", goto=tab.view.current_page)
+            f"Marca de agua aplicada a {self._label(pages)}",
+            goto=tab.view.current_page,
+            changed_pages=set(pages),
+            refresh_bookmarks=False,
+            refresh_comments=False,
+            refresh_attachments=False,
+            recheck_security=False,
+        )
 
     def background(self):
         tab = self.current_tab()
@@ -1833,8 +1995,17 @@ class MainWindow(QMainWindow):
             return
         rgb = (color.redF(), color.greenF(), color.blueF())
         pages = list(range(tab.doc.page_count))
-        self._edit(tab, lambda d: ops.add_background(d, pages, rgb),
-                   "Color de fondo aplicado a todas las páginas", goto=tab.view.current_page)
+        self._edit(
+            tab,
+            lambda d: ops.add_background(d, pages, rgb),
+            "Color de fondo aplicado a todas las páginas",
+            goto=tab.view.current_page,
+            changed_pages=set(pages),
+            refresh_bookmarks=False,
+            refresh_comments=False,
+            refresh_attachments=False,
+            recheck_security=False,
+        )
 
     def header_footer(self):
         tab = self.current_tab()
@@ -1855,7 +2026,14 @@ class MainWindow(QMainWindow):
             lambda d: ops.add_header_footer(
                 d, pages, dlg.text.text(), dlg.position.currentText(), dlg.size.value(),
                 dlg.start.value(), dlg.digits.value(), dlg.color.rgb()),
-            f"Texto añadido a {self._label(pages)}", goto=tab.view.current_page)
+            f"Texto añadido a {self._label(pages)}",
+            goto=tab.view.current_page,
+            changed_pages=set(pages),
+            refresh_bookmarks=False,
+            refresh_comments=False,
+            refresh_attachments=False,
+            recheck_security=False,
+        )
 
     # ---------------------------------------------------------------- búsqueda
     def show_find_bar(self):

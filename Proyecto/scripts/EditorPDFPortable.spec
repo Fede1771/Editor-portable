@@ -40,7 +40,7 @@ if os.path.isdir(icons_dir):
 
 binaries = []
 hiddenimports = []
-for pkg in ("fitz", "pymupdf", "pypdf"):
+for pkg in ("pymupdf", "pypdf"):
     tmp_ret = collect_all(pkg)
     datas += tmp_ret[0]
     binaries += tmp_ret[1]
@@ -55,9 +55,15 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=[
+        "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebChannel",
+        "PySide6.QtPdf", "PySide6.QtPdfWidgets", "PySide6.QtQuick", "PySide6.QtQml",
+        "PySide6.Qt3DCore", "PySide6.QtMultimedia", "PySide6.QtSql", "PySide6.QtNetwork",
+        "PySide6.QtCharts", "PySide6.QtDesigner",
+        "onnxruntime", "pymupdf_layout", "pymupdf4llm", "pytest", "tkinter",
+    ],
     noarchive=False,
-    optimize=0,
+    optimize=1,
 )
 pyz = PYZ(a.pure)
 splash = Splash(

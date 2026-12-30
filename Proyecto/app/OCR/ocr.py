@@ -212,7 +212,7 @@ def ocr_document(
 ) -> fitz.Document:
     """Aplica OCR sobre las páginas indicadas y devuelve un nuevo documento con texto buscable (H31, V03)."""
     from ..Documentos.document_io import clone_pdf
-    from ..Interfaz.viewer import render_bounded_pixmap
+    from ..Documentos.render_utils import render_bounded_pixmap
 
     target_pages = list(pages) if pages is not None else list(range(doc.page_count))
     if not target_pages or any(p < 0 or p >= doc.page_count for p in target_pages):

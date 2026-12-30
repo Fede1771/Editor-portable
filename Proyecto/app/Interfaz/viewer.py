@@ -1,6 +1,7 @@
 """Visor de PDF: widget de desplazamiento con renderizado bajo demanda y herramientas de interacción."""
 from __future__ import annotations
 
+import bisect
 from collections import OrderedDict
 import math
 
@@ -9,6 +10,12 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QCursor, QImage, QPainter, QPalette, QPen, QPixmap, QKeySequence
 from PySide6.QtWidgets import QAbstractScrollArea, QApplication, QMenu, QToolTip
 
+from ..Documentos.render_utils import (
+    MAX_RENDER_PIXELS,
+    MAX_THUMB_PIXELS,
+    bounded_render_matrix,
+    render_bounded_pixmap,
+)
 from .selection_popup import TextSelectionPopup
 from .table_toolbar import TableToolbar
 
@@ -18,102 +25,6 @@ MIN_ZOOM = 0.1
 MAX_ZOOM = 8.0
 CACHE_SIZE = 40
 MAX_CACHE_BYTES = 128 * 1024 * 1024  # 128 MB de presupuesto máximo de pixmaps (H36)
-MAX_RENDER_PIXELS = 24_000_000       # límite de píxeles por página renderizada (~6000x4000) (H36)
-MAX_THUMB_PIXELS = 65_536            # presupuesto máximo de píxeles para miniaturas (V08)
-
-
-def bounded_render_matrix(
-    page: fitz.Page,
-    scale_x: float = 1.0,
-    scale_y: float | None = None,
-    *,
-    rotation: int = 0,
-    max_pixels: int = MAX_RENDER_PIXELS,
-    max_width: float | None = None,
-    max_height: float | None = None,
-    clip: fitz.Rect | None = None,
-) -> fitz.Matrix:
-    """Calcula una matriz de renderizado acotada en ancho, alto y presupuesto total de píxeles (V08)."""
-    rect = page.rect if clip is None else (fitz.Rect(clip) & page.rect)
-    w = abs(float(rect.width))
-    h = abs(float(rect.height))
-    if w <= 0.0 or h <= 0.0 or not all(math.isfinite(v) for v in rect):
-        raise ValueError("Dimensiones de página inválidas para renderizado.")
-    if max_pixels < 1:
-        raise ValueError("El presupuesto de renderizado debe ser positivo.")
-    eff_w, eff_h = (h, w) if (rotation % 360) in (90, 270) else (w, h)
-    if max_width is not None and max_height is not None:
-        fit_scale = min(max_width / eff_w, max_height / eff_h)
-        sx = sy = fit_scale
-    else:
-        sx = float(scale_x)
-        sy = float(scale_x if scale_y is None else scale_y)
-    if not all(math.isfinite(v) and v > 0 for v in (sx, sy)):
-        raise ValueError("La escala de renderizado debe ser positiva y finita.")
-
-    est_w = max(1.0, math.ceil(eff_w * sx))
-    est_h = max(1.0, math.ceil(eff_h * sy))
-    if est_w * est_h > max_pixels:
-        factor = math.sqrt(max_pixels / (est_w * est_h)) * 0.99
-        sx *= factor
-        sy *= factor
-
-    # Acotar también cada eje individual cuando el otro eje queda en 1 px (páginas extremas p. ej. 10 x 100.000)
-    if math.ceil(eff_w * sx) * max(1, math.ceil(eff_h * sy)) > max_pixels:
-        if math.ceil(eff_w * sx) <= 1:
-            sy = min(sy, (max_pixels - 1) / eff_h)
-        elif math.ceil(eff_h * sy) <= 1:
-            sx = min(sx, (max_pixels - 1) / eff_w)
-        else:
-            factor2 = math.sqrt(max_pixels / (math.ceil(eff_w * sx) * math.ceil(eff_h * sy))) * 0.98
-            sx *= factor2
-            sy *= factor2
-
-    # MuPDF redondea los extremos absolutos, no sólo ancho y alto. En un
-    # recorte angosto, ese píxel adicional puede duplicar el presupuesto.
-    for _ in range(16):
-        matrix = fitz.Matrix(sx, sy).prerotate(rotation)
-        pixels = (rect * matrix).irect
-        count = pixels.width * pixels.height
-        if count <= max_pixels:
-            return matrix
-        factor = math.sqrt(max_pixels / count) * 0.98
-        if min(pixels.width, pixels.height) <= 4:
-            factor = min(factor, max_pixels / count * 0.98)
-        sx *= factor
-        sy *= factor
-    raise ValueError("No se pudo acotar el rasterizado al presupuesto permitido.")
-
-
-def render_bounded_pixmap(
-    page: fitz.Page,
-    *,
-    scale: float | None = None,
-    dpi: int | None = None,
-    rotation: int = 0,
-    max_pixels: int = MAX_RENDER_PIXELS,
-    max_width: float | None = None,
-    max_height: float | None = None,
-    alpha: bool = False,
-    clip: fitz.Rect | None = None,
-) -> fitz.Pixmap:
-    """Renderiza un Pixmap garantizando que nunca supere el presupuesto de píxeles (V08)."""
-    base_scale = (dpi / 72.0) if dpi is not None else (scale if scale is not None else 1.0)
-    mat = bounded_render_matrix(
-        page,
-        base_scale,
-        rotation=rotation,
-        max_pixels=max_pixels,
-        max_width=max_width,
-        max_height=max_height,
-        clip=clip,
-    )
-    pix = page.get_pixmap(matrix=mat, alpha=alpha, clip=clip)
-    # matrix= no transmite DPI al Pixmap. El OCR y los formatos de imagen
-    # necesitan la resolución efectiva, también cuando actuó el presupuesto.
-    pix.set_dpi(max(1, round(72 * math.hypot(mat.a, mat.b))),
-                max(1, round(72 * math.hypot(mat.c, mat.d))))
-    return pix
 
 MODE_CONTINUOUS = "continuous"
 MODE_SINGLE = "single"
@@ -177,6 +88,7 @@ class PdfView(QAbstractScrollArea):
 
         self._rows: list[list[int]] = []
         self._row_rects: list[QRectF] = []      # rectángulo de cada fila (coords de contenido)
+        self._row_bottoms: list[float] = []     # bordes inferiores ordenados para bisect
         self._page_rects: dict[int, QRectF] = {}
         self._content_h = 0.0
         self._content_w = 0.0
@@ -185,7 +97,9 @@ class PdfView(QAbstractScrollArea):
         self._cache_bytes: int = 0
 
         self._hits: list[tuple[int, fitz.Rect]] = []
+        self._hits_by_page: dict[int, list[tuple[int, fitz.Rect]]] = {}
         self._hit_index = -1
+        self._hover_link_active = False
 
         self._panning = False
         self._pan_start = QPointF()
@@ -344,7 +258,7 @@ class PdfView(QAbstractScrollArea):
     def _table_at(self, pno, pt):
         if pno not in self._tables_cache:
             from ..Documentos.operations import detect_tables_on_page
-            self._tables_cache[pno] = detect_tables_on_page(self.doc[pno])
+            self._page_cache_put(self._tables_cache, pno, detect_tables_on_page(self.doc[pno]))
         for table in self._tables_cache[pno]:
             bounds = fitz.Rect(table["bbox"])
             if not fitz.Rect(bounds.x0 - 7, bounds.y0 - 7, bounds.x1 + 7, bounds.y1 + 7).contains(pt):
@@ -363,9 +277,9 @@ class PdfView(QAbstractScrollArea):
             return
         from ..Documentos.operations import detect_tables_on_page
         if tables is not None:
-            self._tables_cache[pno] = tables
+            self._page_cache_put(self._tables_cache, pno, tables)
         elif pno not in self._tables_cache:
-            self._tables_cache[pno] = detect_tables_on_page(self.doc[pno])
+            self._page_cache_put(self._tables_cache, pno, detect_tables_on_page(self.doc[pno]))
         tables = self._tables_cache[pno]
         if not 0 <= table_index < len(tables):
             self.close_table_toolbar()
@@ -419,8 +333,12 @@ class PdfView(QAbstractScrollArea):
                                           "height": self.table_toolbar.height_spin.value() * 72 / 25.4})
 
     def set_zoom(self, zoom: float, fit: str = FIT_NONE):
+        old_fit = self._fit
+        old_zoom = self._zoom
         self._fit = fit
         self._apply_zoom(zoom)
+        if old_fit != self._fit or abs(old_zoom - self._zoom) > 1e-6:
+            self.zoomChanged.emit(self._zoom)
 
     def zoom_in(self):
         self.set_zoom(self._zoom * 1.25)
@@ -429,12 +347,20 @@ class PdfView(QAbstractScrollArea):
         self.set_zoom(self._zoom / 1.25)
 
     def fit_width(self):
+        old_fit = self._fit
+        old_zoom = self._zoom
         self._fit = FIT_WIDTH
         self._relayout()
+        if old_fit != self._fit and abs(old_zoom - self._zoom) <= 1e-6:
+            self.zoomChanged.emit(self._zoom)
 
     def fit_page(self):
+        old_fit = self._fit
+        old_zoom = self._zoom
         self._fit = FIT_PAGE
         self._relayout()
+        if old_fit != self._fit and abs(old_zoom - self._zoom) <= 1e-6:
+            self.zoomChanged.emit(self._zoom)
 
     def set_mode(self, mode: str):
         if mode == self._mode:
@@ -487,7 +413,7 @@ class PdfView(QAbstractScrollArea):
                          self.viewport().width(), self.viewport().height())
         return rect is not None and rect.intersects(visible)
 
-    def reload(self, doc: fitz.Document | None = None):
+    def reload(self, doc: fitz.Document | None = None, changed_pages: set[int] | None = None):
         """Vuelve a leer el documento (tras modificarlo) invalidando búsquedas y selecciones obsoletas (H23)."""
         selection = self._table_selection
         old_sizes = self._sizes
@@ -497,16 +423,28 @@ class PdfView(QAbstractScrollArea):
             self.doc = doc
         self.page_count = self.doc.page_count
         self._sizes = [(p.rect.width, p.rect.height) for p in self.doc]
-        self._cache.clear()
-        self._cache_bytes = 0
-        self._annots_cache.clear()
-        self._blocks_cache.clear()
-        self._tables_cache.clear()
+        if changed_pages is not None and self._sizes == old_sizes:
+            for pno in changed_pages:
+                for key in [k for k in self._cache if k[0] == pno]:
+                    evicted = self._cache.pop(key)
+                    self._cache_bytes = max(0, self._cache_bytes - self._pixmap_byte_cost(evicted))
+                self._annots_cache.pop(pno, None)
+                self._blocks_cache.pop(pno, None)
+                self._tables_cache.pop(pno, None)
+                self._words_cache.pop(pno, None)
+                self._links_cache.pop(pno, None)
+        else:
+            self._cache.clear()
+            self._cache_bytes = 0
+            self._annots_cache.clear()
+            self._blocks_cache.clear()
+            self._tables_cache.clear()
+            self._words_cache.clear()
+            self._links_cache.clear()
         self._hover_table_info = None
         self._table_drag_active = False
-        self._words_cache.clear()
-        self._links_cache.clear()
         self._hits.clear()
+        self._hits_by_page.clear()
         self._hit_index = -1
         self._selected_text = ""
         self._last_selection_target = None
@@ -528,12 +466,15 @@ class PdfView(QAbstractScrollArea):
     # ------------------------------------------------------------- búsqueda
     def search(self, text: str) -> int:
         self._hits = []
+        self._hits_by_page = {}
         self._hit_index = -1
         text = text.strip()
         if text:
             for i in range(self.page_count):
                 for rect in self.doc[i].search_for(text):
+                    idx = len(self._hits)
                     self._hits.append((i, rect))
+                    self._hits_by_page.setdefault(i, []).append((idx, rect))
         if self._hits:
             self._hit_index = 0
             self._show_hit()
@@ -542,6 +483,7 @@ class PdfView(QAbstractScrollArea):
 
     def clear_search(self):
         self._hits = []
+        self._hits_by_page = {}
         self._hit_index = -1
         self.viewport().update()
 
@@ -655,6 +597,7 @@ class PdfView(QAbstractScrollArea):
                 self._page_rects[i] = QRectF(x, y + (rh - h) / 2, w, h)
                 x += w + GAP
             y += rh + GAP
+        self._row_bottoms = [r.bottom() + GAP / 2 for r in self._row_rects]
         self._content_h = y - GAP + MARGIN if self._rows else 0.0
 
         hbar = self.horizontalScrollBar()
@@ -682,14 +625,14 @@ class PdfView(QAbstractScrollArea):
             new = self._current
         else:
             probe = self.verticalScrollBar().value() + self.viewport().height() / 3
-            new = self._rows[-1][0]
-            for row, rect in zip(self._rows, self._row_rects):
-                if probe <= rect.bottom() + GAP / 2:
-                    new = row[0]
-                    break
+            idx = bisect.bisect_left(self._row_bottoms, probe)
+            if idx < len(self._rows):
+                new = self._rows[idx][0]
+            else:
+                new = self._rows[-1][0]
         if new != self._current:
             self._current = new
-        self.pageChanged.emit(self._current)
+            self.pageChanged.emit(self._current)
 
     def _on_scroll(self):
         self.popup.hide()
@@ -754,7 +697,7 @@ class PdfView(QAbstractScrollArea):
             max_pixels=MAX_RENDER_PIXELS,
         )
         pm = self.doc[i].get_pixmap(matrix=matrix, alpha=False)
-        img = QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format_RGB888).copy()
+        img = QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format_RGB888)
         pix = QPixmap.fromImage(img)
         pix.setDevicePixelRatio(dpr)
         cost = self._pixmap_byte_cost(pix)
@@ -809,6 +752,14 @@ class PdfView(QAbstractScrollArea):
         dx = self.horizontalScrollBar().value()
         dy = self.verticalScrollBar().value()
         cpt = pt + QPointF(dx, dy)
+        if self._row_bottoms:
+            idx = bisect.bisect_left(self._row_bottoms, cpt.y())
+            if idx < len(self._rows):
+                for pno in self._rows[idx]:
+                    prect = self._page_rects.get(pno)
+                    if prect is not None and prect.contains(cpt):
+                        return pno, self._viewport_point_on_page(pno, pt, clamp=False)
+            return None, None
         for pno, prect in self._page_rects.items():
             if prect.contains(cpt):
                 pdf_pt = self._viewport_point_on_page(pno, pt, clamp=False)
@@ -956,10 +907,7 @@ class PdfView(QAbstractScrollArea):
         dy = -self.verticalScrollBar().value()
         view_rect = QRectF(self.viewport().rect())
 
-        hits_by_page: dict[int, list[tuple[int, fitz.Rect]]] = {}
-        for idx, (p, r) in enumerate(self._hits):
-            hits_by_page.setdefault(p, []).append((idx, r))
-
+        hits_by_page = self._hits_by_page
         for i, rect in self._page_rects.items():
             target = rect.translated(dx, dy)
             if not target.intersects(view_rect):
@@ -1189,13 +1137,7 @@ class PdfView(QAbstractScrollArea):
         if event.button() == Qt.LeftButton and self._click_count == 3:
             pno, pt = self.viewport_to_page_point(event.position())
             if pno is not None and pt is not None:
-                if pno not in self._words_cache:
-                    try:
-                        raw_words = self.doc[pno].get_text("words")
-                        self._words_cache[pno] = sorted(raw_words, key=lambda w: (w[5], w[6], w[7]))
-                    except Exception:
-                        self._words_cache[pno] = []
-                words = self._words_cache.get(pno, [])
+                words = self._get_words(pno)
                 hit_w = None
                 for w in words:
                     if fitz.Rect(w[0], w[1], w[2], w[3]).contains(pt):
@@ -1277,13 +1219,7 @@ class PdfView(QAbstractScrollArea):
         if event.button() == Qt.LeftButton:
             pno, pt = self.viewport_to_page_point(event.position())
             if pno is not None and pt is not None:
-                if pno not in self._words_cache:
-                    try:
-                        raw_words = self.doc[pno].get_text("words")
-                        self._words_cache[pno] = sorted(raw_words, key=lambda w: (w[5], w[6], w[7]))
-                    except Exception:
-                        self._words_cache[pno] = []
-                words = self._words_cache.get(pno, [])
+                words = self._get_words(pno)
                 for w in words:
                     wr = fitz.Rect(w[0], w[1], w[2], w[3])
                     if wr.contains(pt):
@@ -1351,7 +1287,7 @@ class PdfView(QAbstractScrollArea):
                             cached.append((annot.rect, t_type, author, content))
                     except Exception:
                         pass
-                    self._annots_cache[pno] = cached
+                    self._page_cache_put(self._annots_cache, pno, cached)
 
                 for r, t_type, author, content in self._annots_cache.get(pno, []):
                     if r.contains(pt):
@@ -1369,23 +1305,27 @@ class PdfView(QAbstractScrollArea):
                 if self._tool in (TOOL_PAN, TOOL_SELECT) and pno is not None and pt is not None:
                     if pno not in self._links_cache:
                         try:
-                            self._links_cache[pno] = self.doc[pno].get_links()
+                            self._page_cache_put(self._links_cache, pno, self.doc[pno].get_links())
                         except Exception:
-                            self._links_cache[pno] = []
+                            self._page_cache_put(self._links_cache, pno, [])
                     hover_link = None
                     for l in self._links_cache.get(pno, []):
                         if l.get("from") and fitz.Rect(l["from"]).contains(pt):
                             hover_link = l
                             break
                     if hover_link:
-                        self.viewport().setCursor(QCursor(Qt.PointingHandCursor))
+                        if not self._hover_link_active:
+                            self.viewport().setCursor(QCursor(Qt.PointingHandCursor))
+                            self._hover_link_active = True
                         dest = hover_link.get("uri") or f"Ir a página {hover_link.get('page', 0) + 1}"
                         QToolTip.showText(event.globalPosition().toPoint(), dest, self.viewport())
                         tip_shown = True
-                    else:
+                    elif self._hover_link_active:
+                        self._hover_link_active = False
                         self._update_cursor()
                         QToolTip.hideText()
-                else:
+                elif self._hover_link_active:
+                    self._hover_link_active = False
                     QToolTip.hideText()
 
             if self._tool == TOOL_TEXT:
@@ -1412,9 +1352,9 @@ class PdfView(QAbstractScrollArea):
                                             break
                                 if not placed:
                                     rows.append(fitz.Rect(r))
-                            self._blocks_cache[pno] = rows
+                            self._page_cache_put(self._blocks_cache, pno, rows)
                         except Exception:
-                            self._blocks_cache[pno] = []
+                            self._page_cache_put(self._blocks_cache, pno, [])
 
                     for r in self._blocks_cache.get(pno, []):
                         if r.contains(pt):
@@ -1444,9 +1384,9 @@ class PdfView(QAbstractScrollArea):
         """Comprueba y activa un hipervínculo interno o externo en las coordenadas indicadas."""
         if pno not in self._links_cache:
             try:
-                self._links_cache[pno] = self.doc[pno].get_links()
+                self._page_cache_put(self._links_cache, pno, self.doc[pno].get_links())
             except Exception:
-                self._links_cache[pno] = []
+                self._page_cache_put(self._links_cache, pno, [])
         for l in self._links_cache.get(pno, []):
             if l.get("from") and fitz.Rect(l["from"]).contains(pt):
                 if l.get("kind") == fitz.LINK_GOTO:
@@ -1561,7 +1501,7 @@ class PdfView(QAbstractScrollArea):
             pno, pt = self.viewport_to_page_point(pos)
             if pno is not None and pt is not None:
                 try:
-                    words = self.doc[pno].get_text("words")
+                    words = self._get_words(pno)
                     for w in words:
                         w_rect = fitz.Rect(w[0], w[1], w[2], w[3])
                         if w_rect.contains(pt):
@@ -1663,13 +1603,7 @@ class PdfView(QAbstractScrollArea):
         if (key == Qt.Key_A and event.modifiers() & Qt.ControlModifier) or event.matches(QKeySequence.SelectAll):
             pno = self._current
             if 0 <= pno < self.page_count:
-                if pno not in self._words_cache:
-                    try:
-                        raw_words = self.doc[pno].get_text("words")
-                        self._words_cache[pno] = sorted(raw_words, key=lambda w: (w[5], w[6], w[7]))
-                    except Exception:
-                        self._words_cache[pno] = []
-                words = self._words_cache.get(pno, [])
+                words = self._get_words(pno)
                 if words:
                     lines_dict: dict[tuple[int, int], list] = {}
                     for w in words:

@@ -108,9 +108,40 @@ def replace_pages(doc: fitz.Document, pages: list[int], src_path: str, src_first
             doc.delete_page(idx + 1)
 
 
+def _build_extracted_pdf(doc: fitz.Document, pages: list[int]) -> fitz.Document:
+    """Construye un PDF nuevo insertando solo las páginas solicitadas (O(K) en vez de clonar todo el PDF)."""
+    selected = sorted(set(pages))
+    if not selected or any(p < 0 or p >= doc.page_count for p in selected):
+        raise ValueError("La selección de páginas no es válida.")
+    out = fitz.open()
+    try:
+        # Agrupar en rangos contiguos para minimizar llamadas a insert_pdf
+        run_start = run_end = selected[0]
+        for p in selected[1:]:
+            if p == run_end + 1:
+                run_end = p
+            else:
+                out.insert_pdf(doc, from_page=run_start, to_page=run_end)
+                run_start = run_end = p
+        out.insert_pdf(doc, from_page=run_start, to_page=run_end)
+        meta = dict(doc.metadata or {})
+        meta.pop("encryption", None)
+        if meta:
+            out.set_metadata(meta)
+        return out
+    except Exception:
+        out.close()
+        raise
+
+
 def extract_pages(doc: fitz.Document, pages: list[int], out_path: str) -> None:
     from .document_io import selected_copy, save_pdf
-    with selected_copy(doc, sorted(set(pages))) as new:
+    selected = sorted(set(pages))
+    if doc.is_encrypted or (doc.metadata or {}).get("encryption"):
+        with selected_copy(doc, selected) as new:
+            save_pdf(new, out_path, garbage=3, deflate=True)
+        return
+    with _build_extracted_pdf(doc, selected) as new:
         save_pdf(new, out_path, garbage=3, deflate=True)
 
 

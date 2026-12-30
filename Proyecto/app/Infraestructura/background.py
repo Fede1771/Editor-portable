@@ -69,7 +69,10 @@ def run_blocking(parent, text: str, fn):
     return box.get("result")
 
 
-def _pdf_process(conn, operation, raw, password, private_mode, args, kwargs):
+_IPC_FILE_THRESHOLD = 512 * 1024  # 512 KB
+
+
+def _pdf_process(conn, operation, payload, password, private_mode, args, kwargs, out_path=None):
     """Entrada serializable de spawn: PyMuPDF corre en el hilo principal hijo."""
     from ..Documentos.document_io import open_pdf, serialize_pdf
     from ..Seguridad import privacy
@@ -77,6 +80,11 @@ def _pdf_process(conn, operation, raw, password, private_mode, args, kwargs):
     privacy._SESSION_PRIVATE_MODE = private_mode
     doc = None
     try:
+        if isinstance(payload, dict) and "path" in payload:
+            with open(payload["path"], "rb") as fh:
+                raw = fh.read()
+        else:
+            raw = payload
         doc = open_pdf(raw, password)
         if operation == "ocr":
             from ..OCR.ocr import ocr_document
@@ -91,7 +99,13 @@ def _pdf_process(conn, operation, raw, password, private_mode, args, kwargs):
                 call_kwargs["progress_callback"] = _report
             result_doc = ocr_document(doc, *args, **call_kwargs)
             try:
-                result = {"pdf": serialize_pdf(result_doc), "ocr": result_doc._editorpdf_ocr_report}
+                out_bytes = serialize_pdf(result_doc)
+                if out_path and not private_mode:
+                    with open(out_path, "wb") as fh:
+                        fh.write(out_bytes)
+                    result = {"pdf_path": out_path, "ocr": result_doc._editorpdf_ocr_report}
+                else:
+                    result = {"pdf": out_bytes, "ocr": result_doc._editorpdf_ocr_report}
             finally:
                 result_doc.close()
         elif operation == "optimize":
@@ -130,12 +144,25 @@ def run_pdf_job(
 ):
     """Enviar bytes cifrados y parámetros; nunca closures ni objetos Qt."""
     from ..Documentos.document_io import open_pdf, serialize_pdf
+    from ..Seguridad.privacy import TempManager, is_private_mode
     raw = serialize_pdf(doc)
     password = getattr(doc, "_editorpdf_password", None)
-    from ..Seguridad.privacy import is_private_mode
+    private_mode = is_private_mode()
+    in_path: str | None = None
+    out_path: str | None = None
+    if not private_mode and len(raw) >= _IPC_FILE_THRESHOLD:
+        fd, in_path = TempManager.create_temp_file(prefix="editorpdf_ipc_in_", suffix=".pdf")
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(raw)
+        payload = {"path": in_path}
+        if operation == "ocr":
+            out_fd, out_path = TempManager.create_temp_file(prefix="editorpdf_ipc_out_", suffix=".pdf")
+            os.close(out_fd)
+    else:
+        payload = raw
     context = multiprocessing.get_context("spawn")
     receive, send = context.Pipe(duplex=False)
-    process = context.Process(target=_pdf_process, args=(send, operation, raw, password, is_private_mode(), args, kwargs))
+    process = context.Process(target=_pdf_process, args=(send, operation, payload, password, private_mode, args, kwargs, out_path))
     dlg = _dialog(parent, text, cancellable=cancellable)
     loop = QEventLoop()
     box = {}
@@ -202,7 +229,12 @@ def run_pdf_job(
             raise RuntimeError(box["error"])
         result = box.get("result")
         if operation == "ocr":
-            output = open_pdf(result["pdf"], password)
+            if "pdf_path" in result:
+                with open(result["pdf_path"], "rb") as fh:
+                    pdf_bytes = fh.read()
+            else:
+                pdf_bytes = result["pdf"]
+            output = open_pdf(pdf_bytes, password)
             output._editorpdf_ocr_report = result["ocr"]
             return output
         return result
@@ -216,6 +248,12 @@ def run_pdf_job(
                 process.terminate()
                 process.join(timeout=5)
             process.close()
+        for temp_ipc_path in (in_path, out_path):
+            if temp_ipc_path:
+                try:
+                    TempManager.cleanup_path(temp_ipc_path)
+                except Exception:
+                    pass
         receiver.wait()
         receive.close()
         send.close()

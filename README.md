@@ -9,10 +9,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fede1771/Editor-portable/releases/latest"><img src="https://img.shields.io/badge/versi%C3%B3n-2.2.4-blue" alt="Versión 2.2.4"></a>
+  <a href="https://github.com/Fede1771/Editor-portable/releases/latest"><img src="https://img.shields.io/badge/versi%C3%B3n-2.2.5-blue" alt="Versión 2.2.5"></a>
   <img src="https://img.shields.io/badge/plataforma-Windows%20x64-0078D6" alt="Windows x64">
   <img src="https://img.shields.io/badge/privacidad-100%25%20local-success" alt="Procesamiento 100% local">
-  <img src="https://img.shields.io/badge/pruebas-272%20passed%20%7C%200%20skipped-success" alt="272 pruebas aprobadas">
+  <img src="https://img.shields.io/badge/pruebas-278%20passed%20%7C%200%20skipped-success" alt="278 pruebas aprobadas">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-AGPL--3.0--only-blue" alt="Licencia AGPL-3.0-only"></a>
 </p>
 
@@ -254,9 +254,9 @@ Editor portable/
 │   ├── docs/             Arquitectura, historial de auditoría y licencias de terceros
 │   ├── requirements/     requirements.txt, requirements-dev.txt y requirements.lock
 │   ├── scripts/          Compilación PyInstaller (build_portable.py y .spec)
-│   ├── tests/            Suite pytest (272 pruebas unitarias, integración y capturas Qt)
+│   ├── tests/            Suite pytest (278 pruebas unitarias, integración y capturas Qt)
 │   └── main.py           Punto de entrada, modo --self-test y CLI headless
-├── docs/releases/        Notas de versión (2.1.6, 2.1.7, 2.2.0, 2.2.1, 2.2.2, 2.2.3, 2.2.4)
+├── docs/releases/        Notas de versión (2.1.6, 2.1.7, 2.2.0, 2.2.1, 2.2.2, 2.2.3, 2.2.4, 2.2.5)
 ├── LICENSES/             Textos de licencias de terceros
 ├── .unslop-anything/     Contexto nativo Qt y registro de verificación visual
 ├── DESIGN.md / PRODUCT.md Criterios visuales nativos y alcance offline
@@ -344,6 +344,7 @@ El código de `app/` importa directamente **PySide6**, **PyMuPDF** y **pypdf**. 
 ## Información adicional
 ---
 
+- [Notas de la versión 2.2.5](docs/releases/2.2.5.md)
 - [Notas de la versión 2.2.4](docs/releases/2.2.4.md)
 - [Notas de la versión 2.2.3](docs/releases/2.2.3.md)
 - [Notas de la versión 2.2.1](docs/releases/2.2.1.md)

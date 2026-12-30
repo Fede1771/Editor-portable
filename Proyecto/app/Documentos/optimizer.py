@@ -5,7 +5,7 @@ import os
 import pymupdf as fitz
 from PySide6.QtCore import QBuffer, QByteArray, Qt
 from PySide6.QtGui import QImage
-from .document_io import serialize_pdf, clone_pdf, save_pdf
+from .document_io import serialize_pdf, open_pdf, save_pdf
 
 PROFILE_EMAIL = "email"
 PROFILE_STANDARD = "standard"
@@ -76,9 +76,12 @@ def optimize_document(
     """
     initial_bytes = serialize_pdf(doc)
     initial_size = len(initial_bytes)
+    keep_initial = not sanitize_metadata and not compress_images
 
-    # Clonar documento en memoria para trabajar sin alterar el original
-    opt_doc = clone_pdf(doc)
+    # Abrir desde initial_bytes para no serializar el documento dos veces (clone_pdf)
+    opt_doc = open_pdf(initial_bytes, getattr(doc, "_editorpdf_password", None))
+    if not keep_initial:
+        initial_bytes = b""
 
     if sanitize_metadata:
         from ..Seguridad.security import sanitize_document, sanitize_metadata as clean_metadata
@@ -110,10 +113,11 @@ def optimize_document(
     if compress_images:
         max_phys = _compute_max_physical_inches(opt_doc)
         processed_xrefs: set[int] = set()
+        page_images = [(pno, opt_doc[pno].get_images(full=True)) for pno in range(opt_doc.page_count)]
 
-        for pno in range(opt_doc.page_count):
+        for pno, imgs in page_images:
             page = opt_doc[pno]
-            for img_info in page.get_images(full=True):
+            for img_info in imgs:
                 xref = img_info[0]
                 if xref in processed_xrefs:
                     continue
@@ -151,7 +155,7 @@ def optimize_document(
                                 rgba_pix.height,
                                 rgba_pix.stride,
                                 QImage.Format_RGBA8888_Premultiplied,
-                            ).copy()
+                            )
                             scaled = qimg.scaled(
                                 eff_max_w, eff_max_h, Qt.KeepAspectRatio, Qt.SmoothTransformation
                             )
@@ -182,7 +186,7 @@ def optimize_document(
                         is_gray = (pix.n == 1 or pix.colorspace == fitz.csGRAY)
                         fmt = QImage.Format_Grayscale8 if is_gray else QImage.Format_RGB888
 
-                        qimg = QImage(pix.samples, pix.width, pix.height, pix.stride, fmt).copy()
+                        qimg = QImage(pix.samples, pix.width, pix.height, pix.stride, fmt)
                         if needs_downscale:
                             scaled = qimg.scaled(
                                 eff_max_w, eff_max_h, Qt.KeepAspectRatio, Qt.SmoothTransformation
