@@ -15,24 +15,13 @@ from PySide6.QtWidgets import (
 )
 
 
-DANGEROUS_EXTENSIONS = {
-    ".exe", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh",
-    ".ps1", ".psm1", ".scr", ".pif", ".com", ".jar", ".reg", ".msi", ".dll",
-    ".hta", ".cpl", ".lnk", ".iso", ".chm", ".url", ".docm", ".xlsm", ".pptm",
-    ".dotm", ".xltm", ".potm", ".wsc", ".inf", ".scf",
-    ".msp", ".mst", ".appx", ".msix", ".appref-ms", ".settingcontent-ms", ".library-ms",
-    ".img", ".vhd", ".vhdx", ".application", ".gadget", ".msc", ".ps1xml", ".psc1",
-    ".psd1", ".sys", ".drv", ".ocx", ".xll", ".xlam", ".ppam", ".sldm", ".xlsb",
-    ".one", ".website", ".vb", ".shb", ".shs", ".ws", ".sct", ".py", ".pyw",
-}
+from ..Seguridad.security import DANGEROUS_EXTENSIONS, plain_tooltip, scan_document_security
 
-# H40: política explícita de tipos que se consideran pasivos y pueden despacharse a la
-# aplicación asociada sin confirmación. Todo lo demás requiere guardar para revisión
-# (tipos activos) o confirmación informada (tipos desconocidos).
+# H40: política estricta de tipos puramente pasivos (sin macros, contenedores ni cargas remotas).
+# Office, OpenDocument, RTF, XML, ZIP y correos (.eml/.msg) requieren guardado manual para revisión.
 PASSIVE_EXTENSIONS = {
     ".txt", ".csv", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp",
-    ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".rtf", ".xml", ".json",
-    ".mp3", ".wav", ".mp4", ".zip", ".eml", ".msg",
+    ".json", ".mp3", ".wav", ".mp4",
 }
 
 _RESERVED_DEVICE_NAMES = (
@@ -59,7 +48,7 @@ def safe_local_name(name: str) -> str:
     raw = (name or "").replace("\\", "/")
     base = raw.rsplit("/", 1)[-1]
     # Unidades ("C:archivo") y ADS ("archivo:stream") -> se cortan en el primer ':' significativo
-    base = re.sub(r'[\x00-\x1f\x7f<>:"/\\|?*]', "_", base)
+    base = re.sub(r'[\x00-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069<>:"/\\|?*]', "_", base)
     base = base.strip(" .\t")
     if base in ("", "_") or set(base) <= {".", "_", " "}:
         base = "adjunto.dat"
@@ -356,7 +345,7 @@ class AttachmentWidget(QWidget):
             tooltip = f"Archivo: {display_name}\nTamaño: {sz}\nModificado: {dt}"
             if att.get("desc"):
                 tooltip += f"\nDescripción: {att['desc']}"
-            item.setToolTip(0, tooltip)
+            item.setToolTip(0, plain_tooltip(tooltip))
             self.tree.addTopLevelItem(item)
 
         has_items = len(attachments) > 0
@@ -392,10 +381,10 @@ class AttachmentWidget(QWidget):
         self.reload()
         self.attachmentChanged.emit()
 
-    def _write_extracted_file(self, target_path: str, data: bytes) -> None:
+    def _write_extracted_file(self, target_path: str, data: bytes) -> bool:
         with open(target_path, "wb") as f:
             f.write(data)
-        write_mark_of_the_web(target_path, source_path=self._source_path())
+        return write_mark_of_the_web(target_path, source_path=self._source_path())
 
     def _selected_item_data(self) -> dict | None:
         item = self.tree.currentItem()
@@ -465,10 +454,22 @@ class AttachmentWidget(QWidget):
             if classify_attachment(safe_name) != KIND_PASSIVE:
                 raise ValueError("El tipo de archivo no está habilitado para apertura directa.")
 
-            from ..Seguridad.privacy import TempManager
+            from ..Seguridad.privacy import TempManager, secure_wipe_file
             temp_dir = TempManager.create_temp_dir(prefix="pdf_attachment_")
             temp_path = contained_path(temp_dir, safe_name)
-            self._write_extracted_file(temp_path, data)
+            if not self._write_extracted_file(temp_path, data):
+                secure_wipe_file(temp_path)
+                r = QMessageBox.warning(
+                    self,
+                    "Marca de seguridad no disponible",
+                    f"No se pudo aplicar la marca de procedencia (Mark of the Web) a «{safe_name}».\n\n"
+                    "Por seguridad, el editor no lo abrirá automáticamente. ¿Querés guardarlo en una carpeta para revisarlo manualmente?",
+                    QMessageBox.Save | QMessageBox.Cancel,
+                    QMessageBox.Save,
+                )
+                if r == QMessageBox.Save:
+                    self.save_selected()
+                return
             os.startfile(temp_path)
         except Exception as exc:
             QMessageBox.critical(self, "Error al abrir adjunto", f"No se pudo abrir '{fn}':\n{exc}")
@@ -483,8 +484,14 @@ class AttachmentWidget(QWidget):
             return
         try:
             data = get_attachment_bytes(self.doc, att)
-            self._write_extracted_file(target, data)
+            motw_ok = self._write_extracted_file(target, data)
             self._notify_status(f"Adjunto '{fn}' guardado en {target}")
+            if not motw_ok:
+                QMessageBox.information(
+                    self,
+                    "Sin marca de procedencia (MOTW)",
+                    "El adjunto se guardó correctamente, pero el volumen destino no admite Mark of the Web (:Zone.Identifier). Abrilo con precaución.",
+                )
         except Exception as exc:
             QMessageBox.critical(self, "Error al guardar", f"No se pudo guardar el archivo:\n{exc}")
 
@@ -495,19 +502,24 @@ class AttachmentWidget(QWidget):
         if not folder:
             return
         saved_count = 0
+        motw_missing = 0
         attachments = get_all_attachments(self.doc)
         for att in attachments:
             try:
                 target = unique_path(contained_path(folder, att["filename"]))
                 data = get_attachment_bytes(self.doc, att)
-                self._write_extracted_file(target, data)
+                if not self._write_extracted_file(target, data):
+                    motw_missing += 1
                 saved_count += 1
             except Exception:
                 pass
+        extra = ""
+        if motw_missing:
+            extra = f"\n\nAviso: {motw_missing} archivo(s) se guardaron sin marca de procedencia (MOTW)."
         QMessageBox.information(
             self,
             "Extracción completada",
-            f"Se extrajeron {saved_count} de {len(attachments)} archivos en:\n{folder}",
+            f"Se extrajeron {saved_count} de {len(attachments)} archivos en:\n{folder}{extra}",
         )
 
     def add_attachment(self):
@@ -558,10 +570,37 @@ class AttachmentWidget(QWidget):
                 def _open_ext():
                     try:
                         d = get_attachment_bytes(self.doc, att)
-                        from ..Seguridad.privacy import TempManager
+                        try:
+                            with fitz.open("pdf", d) as emb_doc:
+                                report = scan_document_security(emb_doc)
+                        except Exception as scan_exc:
+                            report = {"has_threats": True, "threat_details": [f"No se pudo inspeccionar el PDF adjunto: {scan_exc}"]}
+                        msg = (
+                            f"Vas a abrir el PDF adjunto «{fn}» con una aplicación externa fuera de este editor.\n\n"
+                        )
+                        if report.get("has_threats"):
+                            bullets = "\n".join(f"• {t}" for t in report.get("threat_details", [])[:6])
+                            msg += f"Se detectaron posibles riesgos:\n{bullets}\n\n"
+                        msg += "¿Confirmás que querés abrirlo externamente?"
+                        if QMessageBox.warning(
+                            self,
+                            "Confirmar apertura externa de PDF",
+                            msg,
+                            QMessageBox.Yes | QMessageBox.No,
+                            QMessageBox.No,
+                        ) != QMessageBox.Yes:
+                            return
+                        from ..Seguridad.privacy import TempManager, secure_wipe_file
                         td = TempManager.create_temp_dir(prefix="pdf_attachment_")
                         tp = contained_path(td, fn)
-                        self._write_extracted_file(tp, d)
+                        if not self._write_extracted_file(tp, d):
+                            secure_wipe_file(tp)
+                            QMessageBox.warning(
+                                self,
+                                "Marca de seguridad no disponible",
+                                "No se pudo aplicar Mark of the Web al PDF adjunto. Usá 'Guardar como…' para revisarlo manualmente.",
+                            )
+                            return
                         os.startfile(tp)
                     except Exception as e:
                         QMessageBox.critical(self, "Error", str(e))

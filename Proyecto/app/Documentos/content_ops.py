@@ -11,7 +11,7 @@ import pymupdf as fitz
 from ..Interfaz.viewer import render_bounded_pixmap
 from .pdf_objects import (
     ArrayObject, IndirectObject, get_text_representations,
-    get_value, iter_acroform_field_xrefs, parse_object, set_pdf_key_null,
+    get_value, iter_acroform_field_xrefs, parse_object, resolve, set_pdf_key_null,
     terminal_field_owner, terminal_field_nodes,
     appearance_streams, reachable_xrefs,
 )
@@ -168,16 +168,65 @@ def _remove_xfa_completely(doc: fitz.Document) -> None:
     try:
         kind, raw = doc.xref_get_key(cat, "AcroForm/XFA")
         if kind != "null":
-            obj = parse_object(raw)
-            items = list(obj) if isinstance(obj, ArrayObject) else [obj]
+            parsed = parse_object(raw)
+            wrapper_xref = parsed.idnum if isinstance(parsed, IndirectObject) and parsed.idnum > 0 else None
+            obj = resolve(doc, parsed)
+            items = list(obj) if isinstance(obj, ArrayObject) else [parsed]
             for it in items:
                 if isinstance(it, IndirectObject) and it.idnum > 0:
                     if doc.xref_is_stream(it.idnum):
                         doc.update_stream(it.idnum, b"", compress=False)
                     doc.update_object(it.idnum, "<< >>")
+            if wrapper_xref is not None:
+                if doc.xref_is_stream(wrapper_xref):
+                    doc.update_stream(wrapper_xref, b"", compress=False)
+                doc.update_object(wrapper_xref, "<< >>")
     except Exception:
         pass
     set_pdf_key_null(doc, cat, "AcroForm/XFA")
+
+
+def _delete_matching_links_and_popups(
+    doc: fitz.Document,
+    page: fitz.Page,
+    rects: list[fitz.Rect],
+    *,
+    phrase_low: str | None = None,
+    protected=frozenset(),
+) -> int:
+    """Elimina enlaces (/Link) y popups independientes (/Popup) afectados por censura."""
+    removed = 0
+    for link in list(page.get_links() or []):
+        lrect = fitz.Rect(link["from"]) if link.get("from") else None
+        uri = str(link.get("uri") or "").casefold()
+        target_file = str(link.get("file") or "").casefold()
+        hit_rect = bool(lrect and any(lrect.intersects(r) for r in rects))
+        hit_text = bool(phrase_low and (phrase_low in uri or phrase_low in target_file))
+        if hit_rect or hit_text:
+            lx = link.get("xref")
+            if lx and lx not in protected:
+                _wipe_indirect_key_value(doc, lx, "A", protected)
+            page.delete_link(link)
+            removed += 1
+    try:
+        raw_annots = list(page.annot_xrefs() or [])
+    except Exception:
+        raw_annots = []
+    for item in raw_annots:
+        axref, atype = item[0], item[1]
+        if atype != fitz.PDF_ANNOT_POPUP:
+            continue
+        rect_obj = get_value(doc, axref, "Rect")
+        prect = fitz.Rect(*[float(x) for x in rect_obj]) if isinstance(rect_obj, ArrayObject) and len(rect_obj) == 4 else None
+        contents = str(get_value(doc, axref, "Contents") or "").casefold()
+        if (prect and any(prect.intersects(r) for r in rects)) or (phrase_low and phrase_low in contents):
+            set_pdf_key_null(doc, axref, "Contents")
+            annots_arr = get_value(doc, page.xref, "Annots")
+            if isinstance(annots_arr, ArrayObject):
+                kept = [x for x in annots_arr if not (isinstance(x, IndirectObject) and x.idnum == axref)]
+                doc.xref_set_key(page.xref, "Annots", "[" + " ".join(str(x) if not isinstance(x, IndirectObject) else f"{x.idnum} 0 R" for x in kept) + "]")
+            removed += 1
+    return removed
 
 
 def _wipe_indirect_key_value(doc: fitz.Document, xref: int, key: str, protected=frozenset()) -> None:
@@ -345,6 +394,7 @@ def apply_redaction(
         _delete_widget_completely(doc, page, w, protected)
     for a in annots_to_delete:
         _delete_annot_completely(doc, page, a, protected)
+    _delete_matching_links_and_popups(doc, page, [rect], protected=protected)
     page.add_redact_annot(rect, text=text, fill=fill_color)
     page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_PIXELS)
 
@@ -472,6 +522,9 @@ def redact_search_phrase(
                     page_hits += 1
                 redact_rects.append(a_rect)
                 _delete_annot_completely(doc, page, a, protected)
+
+        link_hits = _delete_matching_links_and_popups(doc, page, redact_rects, phrase_low=phrase_low, protected=protected)
+        page_hits += link_hits
 
         if redact_rects:
             for r in redact_rects:

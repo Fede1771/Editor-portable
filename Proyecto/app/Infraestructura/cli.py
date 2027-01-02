@@ -157,8 +157,12 @@ def _cmd_batch(args: argparse.Namespace) -> int:
         raise FileNotFoundError(f"La carpeta no existe: {in_dir}")
     out_dir = os.path.abspath(args.out_dir) if args.out_dir else os.path.join(in_dir, "salida")
     if args.op in ("ocr", "compress"):
+        if os.path.realpath(out_dir) == os.path.realpath(in_dir):
+            raise ValueError("La carpeta de salida no puede ser la misma que la de entrada.")
         os.makedirs(out_dir, exist_ok=True)
 
+    from ..Documentos.attachments import unique_path
+    overwrite = bool(getattr(args, "overwrite", False))
     pdfs = sorted(
         os.path.join(in_dir, name)
         for name in os.listdir(in_dir)
@@ -166,14 +170,17 @@ def _cmd_batch(args: argparse.Namespace) -> int:
     )
     results: list[dict[str, Any]] = []
     errors = 0
+    audit_failed = 0
     for pdf_path in pdfs:
         fname = os.path.basename(pdf_path)
         try:
             if args.op == "audit":
                 rep = audit_redacted_pdf(pdf_path, terms=args.term or [])
+                if not rep["clean"]:
+                    audit_failed += 1
                 results.append({"file": fname, "ok": rep["clean"], "summary": rep["summary"]})
             elif args.op == "compress":
-                out_path = os.path.join(out_dir, fname)
+                out_path = os.path.join(out_dir, fname) if overwrite else unique_path(os.path.join(out_dir, fname))
                 with fitz.open(pdf_path) as doc:
                     orig_sz, final_sz, saving = optimize_document(doc, out_path)
                 results.append({
@@ -185,7 +192,7 @@ def _cmd_batch(args: argparse.Namespace) -> int:
                     "saving_percent": saving,
                 })
             elif args.op == "ocr":
-                out_path = os.path.join(out_dir, fname)
+                out_path = os.path.join(out_dir, fname) if overwrite else unique_path(os.path.join(out_dir, fname))
                 with fitz.open(pdf_path) as doc:
                     res_doc = ocr_document(doc, language=args.lang, dpi=args.dpi, preprocess=args.preprocess)
                     try:
@@ -203,9 +210,13 @@ def _cmd_batch(args: argparse.Namespace) -> int:
             errors += 1
             results.append({"file": fname, "ok": False, "error": str(exc)})
 
-    payload = {"op": args.op, "total": len(pdfs), "errors": errors, "results": results}
-    _emit(payload, args.json, f"Lote {args.op}: {len(pdfs)} archivos, {errors} errores")
-    return 0 if errors == 0 else 1
+    payload = {"op": args.op, "total": len(pdfs), "errors": errors, "failed_audits": audit_failed, "results": results}
+    _emit(payload, args.json, f"Lote {args.op}: {len(pdfs)} archivos, {errors} errores, {audit_failed} auditorías no limpias")
+    if errors > 0:
+        return 1
+    if audit_failed > 0:
+        return 2
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -272,6 +283,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_batch.add_argument("--dpi", type=int, default=300)
     p_batch.add_argument("--preprocess", action="store_true")
     p_batch.add_argument("--term", action="append", default=[])
+    p_batch.add_argument("--overwrite", action="store_true")
     p_batch.add_argument("--json", action="store_true")
     p_batch.set_defaults(func=_cmd_batch)
 

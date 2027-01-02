@@ -52,6 +52,14 @@ def setup_logging() -> None:
         _INITIALIZED = True
 
 
+def _sanitize_exception_message(msg: str) -> str:
+    """Enmascara rutas locales Windows/UNC para no filtrar nombres de documentos en logs."""
+    import re
+    cleaned = re.sub(r"[A-Za-z]:\\[^\s'\"]+", "<ruta>", msg)
+    cleaned = re.sub(r"\\\\[^\s'\"]+", "<ruta>", cleaned)
+    return cleaned[:300]
+
+
 def log_event(level: str, event: str, **fields) -> dict:
     """Registra un evento JSON estructurado evitando rutas o texto del usuario."""
     entry = {
@@ -60,14 +68,16 @@ def log_event(level: str, event: str, **fields) -> dict:
         "event": event,
         **fields,
     }
-    with _LOCK:
-        _RING.append(entry)
     try:
         from ..Seguridad.privacy import is_private_mode
         if is_private_mode():
+            with _LOCK:
+                _RING.append({"ts": entry["ts"], "level": entry["level"], "event": entry["event"]})
             return entry
     except Exception:
         return entry
+    with _LOCK:
+        _RING.append(entry)
     try:
         line = json.dumps(entry, ensure_ascii=False, default=str)
         lvl = getattr(logging, level.upper(), logging.INFO)
@@ -90,7 +100,7 @@ def install_excepthook() -> None:
             "error",
             "unhandled_exception",
             exc_type=getattr(exc_type, "__name__", str(exc_type)),
-            message=str(exc_value)[:300],
+            message=_sanitize_exception_message(str(exc_value)),
             pid=os.getpid(),
         )
         previous(exc_type, exc_value, exc_tb)

@@ -5,6 +5,7 @@ import difflib
 from typing import Any
 
 import pymupdf as fitz
+from .render_utils import render_bounded_pixmap
 
 
 def _open_pdf(source: str | bytes | bytearray, password: str | None = None) -> fitz.Document:
@@ -24,8 +25,8 @@ def _visual_diff_ratio(page_a: fitz.Page, page_b: fitz.Page, dpi: int = 72) -> f
         import numpy as np
     except Exception:
         return None
-    pix_a = page_a.get_pixmap(dpi=dpi, alpha=False)
-    pix_b = page_b.get_pixmap(dpi=dpi, alpha=False)
+    pix_a = render_bounded_pixmap(page_a, dpi=dpi, alpha=False)
+    pix_b = render_bounded_pixmap(page_b, dpi=dpi, alpha=False)
     arr_a = np.frombuffer(pix_a.samples, dtype=np.uint8).reshape(pix_a.height, pix_a.width, pix_a.n)
     arr_b = np.frombuffer(pix_b.samples, dtype=np.uint8).reshape(pix_b.height, pix_b.width, pix_b.n)
     h = min(arr_a.shape[0], arr_b.shape[0])

@@ -18,6 +18,7 @@ from ..Documentos.render_utils import (
 )
 from .selection_popup import TextSelectionPopup
 from .table_toolbar import TableToolbar
+from ..Seguridad.security import plain_tooltip
 
 MARGIN = 16
 GAP = 12
@@ -1296,7 +1297,7 @@ class PdfView(QAbstractScrollArea):
                             tip_lines.append(f"Autor: {author}")
                         if content:
                             tip_lines.append(content)
-                        QToolTip.showText(event.globalPosition().toPoint(), "\n".join(tip_lines), self.viewport())
+                        QToolTip.showText(event.globalPosition().toPoint(), plain_tooltip("\n".join(tip_lines)), self.viewport())
                         tip_shown = True
                         break
 
@@ -1318,7 +1319,7 @@ class PdfView(QAbstractScrollArea):
                             self.viewport().setCursor(QCursor(Qt.PointingHandCursor))
                             self._hover_link_active = True
                         dest = hover_link.get("uri") or f"Ir a página {hover_link.get('page', 0) + 1}"
-                        QToolTip.showText(event.globalPosition().toPoint(), dest, self.viewport())
+                        QToolTip.showText(event.globalPosition().toPoint(), plain_tooltip(dest), self.viewport())
                         tip_shown = True
                     elif self._hover_link_active:
                         self._hover_link_active = False

@@ -354,7 +354,8 @@ class CommentTree(QTreeWidget):
                 child = QTreeWidgetItem([label])
                 child.setData(0, self.PAGE_ROLE, pno)
                 child.setData(0, self.RECT_ROLE, a["rect"])
-                child.setToolTip(0, f"Tipo: {atype}\nAutor: {author}\nFecha: {a.get('date', '')}\nTexto: {content}")
+                from ..Seguridad.security import plain_tooltip
+                child.setToolTip(0, plain_tooltip(f"Tipo: {atype}\nAutor: {author}\nFecha: {a.get('date', '')}\nTexto: {content}"))
                 page_item.addChild(child)
 
             self.addTopLevelItem(page_item)

@@ -1,12 +1,21 @@
 """Módulo de seguridad: escaneo pasivo de amenazas, sanitización y protección anti-phishing."""
 from __future__ import annotations
 
+import html
 import ipaddress
 import os
 import re
 from urllib.parse import unquote, urlparse
 
 import pymupdf as fitz
+
+_BIDI_CTRL_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+def plain_tooltip(text: str) -> str:
+    """Escapa texto no confiable para QToolTip/setToolTip evitando RichText/HTML y Bidi."""
+    cleaned = _BIDI_CTRL_RE.sub("", str(text or ""))
+    return f"<p style='white-space:pre-wrap'>{html.escape(cleaned, quote=True)}</p>"
 
 DANGEROUS_EXTENSIONS = {
     ".exe", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh",
@@ -59,16 +68,13 @@ def _action_types(doc, value) -> set[str]:
         if isinstance(obj, ArrayObject):
             pending.extend(obj)
         elif isinstance(obj, DictionaryObject):
-            kind = obj.get("/S")
+            kind = resolve(doc, obj.get("/S"))
             if isinstance(kind, NameObject):
                 types.add(str(kind))
                 if obj.get("/Next") is not None:
                     pending.append(obj.get("/Next"))
-            else:
-                # Sólo eventos conocidos; un destino puede referenciar un Page,
-                # pero sus recursos y anotaciones no son acciones encadenadas.
-                pending.extend(v for k, v in obj.items() if k in _ACTION_EVENTS
-                               and isinstance(v, (DictionaryObject, ArrayObject, IndirectObject)))
+            pending.extend(v for k, v in obj.items() if k in _ACTION_EVENTS
+                           and isinstance(v, (DictionaryObject, ArrayObject, IndirectObject)))
     return types
 
 
@@ -119,8 +125,37 @@ def _action_locations(doc):
                 yield xref, key, value, "campo de formulario"
 
 
+def _iter_inline_dict_threats(doc) -> list[tuple[str, str, int, int, object]]:
+    """Detecta acciones /A, /AA y subtipos /RichMedia o /3D en diccionarios directos de /Annots y /AcroForm/Fields."""
+    from ..Documentos.pdf_objects import ArrayObject, DictionaryObject, IndirectObject, NameObject, get_value, resolve
+    findings: list[tuple[str, str, int, int, object]] = []
+    containers: list[tuple[int, str, str]] = []
+    for pno, page in enumerate(doc):
+        containers.append((page.xref, "Annots", f"página {pno + 1}"))
+    cat = doc.pdf_catalog()
+    containers.append((cat, "AcroForm/Fields", "AcroForm/Fields"))
+    for owner_xref, key_path, label in containers:
+        arr = get_value(doc, owner_xref, key_path)
+        if not isinstance(arr, ArrayObject):
+            continue
+        for idx, item in enumerate(arr):
+            if isinstance(item, IndirectObject):
+                continue
+            d = resolve(doc, item)
+            if not isinstance(d, DictionaryObject):
+                continue
+            subtype = resolve(doc, d.get("/Subtype"))
+            if isinstance(subtype, NameObject) and str(subtype) in {"/RichMedia", "/3D"}:
+                findings.append((f"{label} (inline #{idx + 1})", "Subtype", owner_xref, idx, d))
+            for k in ("A", "AA"):
+                val = d.get("/" + k)
+                if val is not None:
+                    findings.append((f"{label} (inline #{idx + 1})", k, owner_xref, idx, val))
+    return findings
+
+
 def scan_document_security(doc: fitz.Document) -> dict:
-    from ..Documentos.attachments import canonical_extension, get_all_attachments
+    from ..Documentos.attachments import classify_attachment, get_all_attachments, KIND_PASSIVE, KIND_PDF
     details = []
     has_js = has_launch = has_open_action = False
     incomplete = False
@@ -140,13 +175,27 @@ def scan_document_security(doc: fitz.Document) -> dict:
             active = types & _DANGEROUS_ACTIONS
             if key in {"AA", "OpenAction", "PresSteps"} or active:
                 details.append(f"Acción en {label} ({key}: {', '.join(sorted(types)) or 'automática'})")
+        for label, key, _owner_xref, _idx, val in _iter_inline_dict_threats(doc):
+            if key == "Subtype":
+                details.append(f"Contenido interactivo embebido en {label} (RichMedia/3D)")
+            else:
+                types = _action_types(doc, val)
+                has_js |= "/JavaScript" in types
+                has_launch |= "/Launch" in types
+                if key == "AA" or (types & _DANGEROUS_ACTIONS):
+                    details.append(f"Acción inline en {label} ({key}: {', '.join(sorted(types)) or 'automática'})")
+        for pno, page in enumerate(doc):
+            for axref in _iter_page_annot_xrefs(doc, page):
+                st_k, st_v = doc.xref_get_key(axref, "Subtype")
+                if st_k == "name" and st_v in {"/RichMedia", "/3D"}:
+                    details.append(f"Contenido interactivo embebido en página {pno + 1} ({st_v})")
     except Exception as exc:
         incomplete = True
         details.append(f"Inspección de acciones incompleta: {exc}")
-    dangerous = [a.get("filename") or a.get("name") or "" for a in get_all_attachments(doc)
-                 if canonical_extension(a.get("filename") or a.get("name") or "") in DANGEROUS_EXTENSIONS]
-    if dangerous:
-        details.append("Adjuntos potencialmente peligrosos: " + ", ".join(dangerous))
+    risky = [a.get("filename") or a.get("name") or "" for a in get_all_attachments(doc)
+             if classify_attachment(a.get("filename") or a.get("name") or "") not in {KIND_PASSIVE, KIND_PDF}]
+    if risky:
+        details.append("Adjuntos potencialmente peligrosos o no verificados: " + ", ".join(risky))
     return {"has_threats": bool(details), "has_js": has_js, "has_launch": has_launch,
             "has_open_action": has_open_action, "has_xfa": xfa, "incomplete": incomplete,
             "threat_details": list(dict.fromkeys(details))}
@@ -154,7 +203,7 @@ def scan_document_security(doc: fitz.Document) -> dict:
 
 def _collect_indirect_action_xrefs(doc, xref: int, key_path: str) -> list[int]:
     """Recopila objetos indirectos de acción bajo `key_path` para limpiarlos en memoria."""
-    from ..Documentos.pdf_objects import ArrayObject, DictionaryObject, IndirectObject, NameObject, parse_object, MAX_TRAVERSAL_NODES
+    from ..Documentos.pdf_objects import ArrayObject, DictionaryObject, IndirectObject, NameObject, parse_object, resolve, MAX_TRAVERSAL_NODES
     parts = [p for p in key_path.split("/") if p]
     cur_xref = xref
     prefix: list[str] = []
@@ -193,21 +242,21 @@ def _collect_indirect_action_xrefs(doc, xref: int, key_path: str) -> list[int]:
             pending.extend((value, in_name_tree) for value in obj
                            if isinstance(value, (DictionaryObject, ArrayObject, IndirectObject)))
         elif isinstance(obj, DictionaryObject):
-            if isinstance(obj.get("/S"), NameObject):
+            kind = resolve(doc, obj.get("/S"))
+            if isinstance(kind, NameObject):
                 if indirect is not None:
                     action_xrefs.append(indirect)
                 if obj.get("/Next") is not None:
                     pending.append((obj.get("/Next"), False))
-            else:
-                keys = {"/Kids", "/Names"} if in_name_tree else _ACTION_EVENTS
-                pending.extend((value, in_name_tree) for key, value in obj.items() if key in keys
-                               and isinstance(value, (DictionaryObject, ArrayObject, IndirectObject)))
+            keys = {"/Kids", "/Names"} if in_name_tree else _ACTION_EVENTS
+            pending.extend((value, in_name_tree) for key, value in obj.items() if key in keys
+                           and isinstance(value, (DictionaryObject, ArrayObject, IndirectObject)))
     return action_xrefs
 
 
 def sanitize_document(doc: fitz.Document, *, remove_xfa: bool = False) -> int:
     """Limpiar claves de acción; XFA sólo con consentimiento explícito de pérdida."""
-    from ..Documentos.pdf_objects import DictionaryObject, NameObject, set_pdf_key_null, reachable_xrefs
+    from ..Documentos.pdf_objects import DictionaryObject, NameObject, get_value, resolve, set_pdf_key_null, reachable_xrefs
     xfa = has_xfa(doc)
     if xfa and not remove_xfa:
         raise UnsupportedActiveContentError(
@@ -219,12 +268,22 @@ def sanitize_document(doc: fitz.Document, *, remove_xfa: bool = False) -> int:
     for xref, key, value, label in locations:
         kinds = _action_types(doc, value)
         if key in {"AA", "OpenAction", "PresSteps"} or kinds & _DANGEROUS_ACTIONS:
-            root_kind = value.get("/S") if isinstance(value, DictionaryObject) else None
+            root_kind = resolve(doc, value.get("/S")) if isinstance(value, DictionaryObject) else None
             # Conservar navegación simple (/URI, /GoTo, /Named) y quitar únicamente su continuación activa.
             if key == "A" and isinstance(root_kind, NameObject) and str(root_kind) in {"/URI", "/GoTo", "/Named"}:
                 changes.append((xref, "A/Next"))
             else:
                 changes.append((xref, key))
+    inline_removals: dict[tuple[int, str], set[int]] = {}
+    for _label, key, owner_xref, idx, val in _iter_inline_dict_threats(doc):
+        if key == "Subtype":
+            path_key = "Annots" if owner_xref != doc.pdf_catalog() else "AcroForm/Fields"
+            inline_removals.setdefault((owner_xref, path_key), set()).add(idx)
+        else:
+            types = _action_types(doc, val)
+            if key == "AA" or (types & _DANGEROUS_ACTIONS):
+                path_key = "Annots" if owner_xref != doc.pdf_catalog() else "AcroForm/Fields"
+                inline_removals.setdefault((owner_xref, path_key), set()).add(idx)
     cat = doc.pdf_catalog()
     if doc.xref_get_key(cat, "Names/JavaScript")[0] != "null":
         changes.append((cat, "Names/JavaScript"))
@@ -235,15 +294,23 @@ def sanitize_document(doc: fitz.Document, *, remove_xfa: bool = False) -> int:
     # que sigan siendo alcanzables desde navegación no afectada.
     for xref, key in changes:
         detached_xrefs.update(_collect_indirect_action_xrefs(doc, xref, key))
-    if changes:
+    if changes or inline_removals:
         reachable_xrefs(doc)  # verificar límites antes de desconectar claves
     for xref, key in changes:
         set_pdf_key_null(doc, xref, key)
+    removed_count = 0
+    for (owner_xref, path_key), bad_indices in inline_removals.items():
+        arr = get_value(doc, owner_xref, path_key)
+        if arr is None:
+            continue
+        kept = [it for i, it in enumerate(arr) if i not in bad_indices]
+        removed_count += len(bad_indices)
+        doc.xref_set_key(owner_xref, path_key, "[" + " ".join(it.serialize() if hasattr(it, "serialize") else str(it) for it in kept) + "]")
     preserved = reachable_xrefs(doc)
     for act_xref in detached_xrefs - preserved:
         for k in ("S", "JS", "F", "Win", "Unix", "Mac", "Next", "URI"):
             doc.xref_set_key(act_xref, k, "null")
-    return len(changes)
+    return len(changes) + removed_count
 
 
 def sanitize_metadata(doc: fitz.Document) -> None:
